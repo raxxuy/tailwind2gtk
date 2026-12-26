@@ -2,19 +2,21 @@ import { resolveNumber } from "../../resolvers/number";
 import type { StyleRule, UtilityResolverProps } from "../../types";
 
 const resolveRotateValue = (utility: string): string | null => {
-  if (utility === "rotate-none") return "none";
+  if (utility === "rotate-none") return "initial";
 
   const match = utility.match(/^(-?)rotate-(.*)$/);
   if (!match) return null;
 
   const [, negative, value] = match;
 
-  return resolveNumber(`${negative}${value}`, {
+  const resolved = resolveNumber(`${negative}${value}`, {
     fraction: false,
     px: false,
     spacing: false,
     unit: "deg",
   });
+
+  return resolved && `rotate(${resolved})`;
 };
 
 export const resolveRotate = ({
