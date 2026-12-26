@@ -12,7 +12,7 @@ const resolveBrightnessValue = (utility: string): string | null => {
     unit: "%",
   });
 
-  return `brightness(${resolved})`;
+  return resolved && `brightness(${resolved})`;
 };
 
 export const resolveBrightness = ({

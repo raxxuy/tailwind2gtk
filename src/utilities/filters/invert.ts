@@ -14,7 +14,7 @@ const resolveInvertValue = (utility: string): string | null => {
     unit: "%",
   });
 
-  return `invert(${resolved})`;
+  return resolved && `invert(${resolved})`;
 };
 
 export const resolveInvert = ({

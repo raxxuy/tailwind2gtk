@@ -1,6 +1,6 @@
 import type { CompoundValue, ResolvedConfig } from "../types/config";
 import { isCompoundValue } from "../types/config";
-import { defaultThemeVariables, defaultVariables } from "./defaults";
+import { defaultVariables } from "./defaults";
 
 export const generateVariables = (config: ResolvedConfig): string[] => {
   const variables: string[] = [];
@@ -33,10 +33,6 @@ export const generateVariables = (config: ResolvedConfig): string[] => {
 
   for (const [name, value] of Object.entries(defaultVariables)) {
     variables.push(`--default-${name}: ${value};`);
-  }
-
-  for (const [name, value] of Object.entries(defaultThemeVariables)) {
-    variables.push(`--tw-${name}: ${value};`);
   }
 
   return variables;

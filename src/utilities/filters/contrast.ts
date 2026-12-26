@@ -12,7 +12,7 @@ const resolveContrastValue = (utility: string): string | null => {
     unit: "%",
   });
 
-  return `contrast(${resolved})`;
+  return resolved && `contrast(${resolved})`;
 };
 
 export const resolveContrast = ({
