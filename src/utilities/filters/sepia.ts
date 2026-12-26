@@ -14,7 +14,7 @@ const resolveSepiaValue = (utility: string): string | null => {
     unit: "%",
   });
 
-  return `sepia(${resolved})`;
+  return resolved && `sepia(${resolved})`;
 };
 
 export const resolveSepia = ({

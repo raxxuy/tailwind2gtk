@@ -9,16 +9,19 @@ const resolveBlurValue = (
   utility: string,
   config: ResolvedConfig,
 ): string | null => {
-  if (utility === "blur-none") return "";
+  if (utility === "blur") return "blur(8px)";
+  if (utility === "blur-none") return "initial";
 
   const match = utility.match(/^blur-(.*)$/);
   if (!match) return null;
 
-  return resolveToken({
+  const resolved = resolveToken({
     value: match[1],
     tokenMap: config.blur,
     formatVar: (v) => `var(--blur-${v})`,
   });
+
+  return resolved && `blur(${resolved})`;
 };
 
 export const resolveBlur = ({

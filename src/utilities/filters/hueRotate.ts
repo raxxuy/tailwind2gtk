@@ -14,7 +14,7 @@ const resolveHueRotateValue = (utility: string): string | null => {
     unit: "deg",
   });
 
-  return `hue-rotate(${resolved})`;
+  return resolved && `hue-rotate(${resolved})`;
 };
 
 export const resolveHueRotate = ({

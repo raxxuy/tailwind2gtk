@@ -14,7 +14,7 @@ const resolveGrayscaleValue = (utility: string): string | null => {
     unit: "%",
   });
 
-  return `grayscale(${resolved})`;
+  return resolved && `grayscale(${resolved})`;
 };
 
 export const resolveGrayscale = ({

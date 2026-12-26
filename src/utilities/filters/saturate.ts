@@ -12,7 +12,7 @@ const resolveSaturateValue = (utility: string): string | null => {
     unit: "%",
   });
 
-  return `saturate(${resolved})`;
+  return resolved && `saturate(${resolved})`;
 };
 
 export const resolveSaturate = ({
