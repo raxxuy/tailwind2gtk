@@ -1,4 +1,5 @@
 import type { ResolvedConfig } from "../types/config";
+import { defaultThemeVariables } from "./defaults";
 import { generateVariables } from "./variables";
 
 export const generateRoot = (config: ResolvedConfig): string => {
@@ -6,5 +7,9 @@ export const generateRoot = (config: ResolvedConfig): string => {
     .map((v) => `  ${v}`)
     .join("\n");
 
-  return `:root {\n${vars}\n}`;
+  const resets = Object.entries(defaultThemeVariables)
+    .map(([name, value]) => `  --tw-${name}: ${value};`)
+    .join("\n");
+
+  return `:root {\n${vars}\n}\n* {\n${resets}\n}`;
 };
