@@ -1,3 +1,5 @@
+import { splitSign } from "./sign";
+
 interface SidedPropertyResolverProps<T, P extends string = string> {
   allowBare?: boolean;
   allowNegative?: boolean;
@@ -15,37 +17,27 @@ export const resolveSidedProperty = <T, P extends string = string>({
   allowBare = false,
   formatProperty,
 }: SidedPropertyResolverProps<T, P>): Record<string, T> | null => {
-  const negative = allowNegative && utility.startsWith("-");
-  const rest = negative ? utility.slice(1) : utility;
-  if (!allowNegative && utility.startsWith("-")) return null;
+  const { negative, raw, sign } = splitSign(utility);
+  if (negative && !allowNegative) return null;
 
   const prefixes = Object.keys(sideMap).sort((a, b) => b.length - a.length);
+  const isBare = allowBare && prefixes.includes(raw);
 
-  if (allowBare && prefixes.includes(rest)) {
-    const resolved = resolveValue("");
-    if (!resolved) return null;
+  const prefix = isBare
+    ? raw
+    : prefixes.find((candidate) => raw.startsWith(`${candidate}-`));
 
-    return Object.fromEntries(
-      sideMap[rest].map((p) => [
-        p,
-        formatProperty ? formatProperty(p, resolved) : resolved,
-      ]),
-    );
-  }
+  if (prefix === undefined) return null;
 
-  const dashPrefix = prefixes.find((p) => rest.startsWith(`${p}-`));
-  if (dashPrefix) {
-    const rawValue = rest.slice(dashPrefix.length + 1);
-    const resolved = resolveValue(`${negative ? "-" : ""}${rawValue}`);
-    if (!resolved) return null;
+  const resolved = resolveValue(
+    isBare ? "" : `${sign}${raw.slice(prefix.length + 1)}`,
+  );
+  if (!resolved) return null;
 
-    return Object.fromEntries(
-      sideMap[dashPrefix].map((p) => [
-        p,
-        formatProperty ? formatProperty(p, resolved) : resolved,
-      ]),
-    );
-  }
-
-  return null;
+  return Object.fromEntries(
+    sideMap[prefix].map((property) => [
+      property,
+      formatProperty ? formatProperty(property, resolved) : resolved,
+    ]),
+  );
 };

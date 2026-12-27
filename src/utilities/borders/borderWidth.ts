@@ -29,7 +29,6 @@ const resolveWidthValue = (value: string): string | null => {
   return resolveNumber(value, {
     px: false,
     spacing: false,
-    fraction: false,
     extra: "length",
     unit: "px",
   });

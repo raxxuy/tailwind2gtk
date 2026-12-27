@@ -33,7 +33,11 @@ export const generateRule = (
   const topSelector = `.${escapeClass(parsed.raw)}`;
 
   if (parsed.variants.length === 0) {
-    return { ...base, selector: topSelector, children };
+    return {
+      ...base,
+      selector: topSelector,
+      children,
+    };
   }
 
   // Nest the resolved utility under the parsed variants
@@ -73,5 +77,9 @@ export const generateRule = (
     throw new Error(`Unhandled variant kind: ${v.kind}`);
   }, base);
 
-  return { selector: topSelector, properties: {}, children: [nested] };
+  return {
+    selector: topSelector,
+    properties: {},
+    children: [nested],
+  };
 };

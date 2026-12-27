@@ -18,7 +18,7 @@ export const resolvePadding = ({
   const properties = resolveSidedProperty({
     utility,
     sideMap: PADDING_PROPERTY_MAP,
-    resolveValue: (v) => resolveNumber(v, { fraction: false }),
+    resolveValue: (v) => resolveNumber(v),
   });
   return properties ? { properties } : null;
 };

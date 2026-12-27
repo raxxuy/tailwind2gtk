@@ -8,7 +8,6 @@ const resolveTransitionDurationValue = (utility: string): string | null => {
   if (!match) return null;
 
   return resolveNumber(match[1], {
-    fraction: false,
     spacing: false,
     px: false,
     unit: "ms",

@@ -10,7 +10,6 @@ export const resolveOutlineOffset = ({
   const [, negative, value] = match;
 
   const resolved = resolveNumber(`${negative}${value}`, {
-    fraction: false,
     spacing: false,
     px: false,
     unit: "px",

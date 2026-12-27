@@ -127,7 +127,6 @@ const resolveRingValue = (utility: string): string | null => {
   if (!match) return null;
 
   return resolveNumber(match[1], {
-    fraction: false,
     px: false,
     spacing: false,
     unit: "px",
@@ -172,7 +171,6 @@ const resolveInsetRingValue = (utility: string): string | null => {
   if (!match) return null;
 
   return resolveNumber(match[1], {
-    fraction: false,
     px: false,
     spacing: false,
     unit: "px",
@@ -215,7 +213,6 @@ const resolveRingOffsetWidthValue = (utility: string): string | null => {
   if (!match) return null;
 
   return resolveNumber(match[1], {
-    fraction: false,
     px: false,
     spacing: false,
     unit: "px",

@@ -8,7 +8,6 @@ const resolveHueRotateValue = (utility: string): string | null => {
   const [, negative, value] = match;
 
   const resolved = resolveNumber(`${negative}${value}`, {
-    fraction: false,
     px: false,
     spacing: false,
     unit: "deg",

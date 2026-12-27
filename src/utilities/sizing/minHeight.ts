@@ -7,7 +7,7 @@ export const resolveMinHeight = ({
   const match = utility.match(/^min-h-(.+)$/);
   if (!match) return null;
 
-  const resolved = resolveNumber(match[1], { fraction: false });
+  const resolved = resolveNumber(match[1]);
   if (!resolved) return null;
 
   return {

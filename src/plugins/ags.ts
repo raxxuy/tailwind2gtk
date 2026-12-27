@@ -35,46 +35,52 @@ const writeFile = (path: string, content: string): Promise<void> =>
     );
   });
 
+const withSiblings = (widget: Gtk.Widget | null): Gtk.Widget[] =>
+  widget ? [widget, ...withSiblings(widget.get_next_sibling())] : [];
+
+const getChildren = (widget: Gtk.Widget): Gtk.Widget[] =>
+  withSiblings(widget.get_first_child());
+
 export const agsPlugin = (options?: Plugin["options"]): Plugin => {
-  const plugin = createPlugin({ name: "ags", options, readFile, writeFile });
-  const cleanups = new Map<Gtk.Widget, () => void>();
-  const connected = new WeakSet<Gtk.Widget>();
+  const plugin = createPlugin({
+    name: "ags",
+    options,
+    readFile,
+    writeFile,
+  });
 
-  const scanWidget = (widget: Gtk.Widget): string[] => {
-    const classes = [...(widget.get_css_classes() as string[])];
+  const handlers = new Map<Gtk.Widget, number>();
 
-    if (!connected.has(widget)) {
-      connected.add(widget);
+  const connectWidget = (widget: Gtk.Widget): void => {
+    if (handlers.has(widget)) return;
 
-      const handlerId = widget.connect("notify::css-classes", () => {
-        plugin.run(scanWidget(widget));
-      });
+    const handlerId = widget.connect("notify::css-classes", () => {
+      plugin.run(scanWidget(widget));
+    });
 
-      cleanups.set(widget, () => {
-        widget.disconnect(handlerId);
-        connected.delete(widget);
-        cleanups.delete(widget);
-      });
-    }
-
-    let child = widget.get_first_child();
-    while (child) {
-      classes.push(...scanWidget(child));
-      child = child.get_next_sibling();
-    }
-
-    return classes;
+    handlers.set(widget, handlerId);
   };
 
-  const unscanWidget = (widget: Gtk.Widget) => {
-    const cleanup = cleanups.get(widget);
-    if (cleanup) cleanup();
+  const disconnectWidget = (widget: Gtk.Widget): void => {
+    const handlerId = handlers.get(widget);
+    if (handlerId === undefined) return;
 
-    let child = widget.get_first_child();
-    while (child) {
-      unscanWidget(child);
-      child = child.get_next_sibling();
-    }
+    widget.disconnect(handlerId);
+    handlers.delete(widget);
+  };
+
+  const scanWidget = (widget: Gtk.Widget): string[] => {
+    connectWidget(widget);
+
+    return [
+      ...(widget.get_css_classes() as string[]),
+      ...getChildren(widget).flatMap((child) => scanWidget(child)),
+    ];
+  };
+
+  const unscanWidget = (widget: Gtk.Widget): void => {
+    disconnectWidget(widget);
+    for (const child of getChildren(widget)) unscanWidget(child);
   };
 
   return {

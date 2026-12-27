@@ -20,7 +20,7 @@ export const resolveMargin = ({
   const properties = resolveSidedProperty({
     utility,
     sideMap: MARGIN_PROPERTY_MAP,
-    resolveValue: (v) => resolveNumber(v, { fraction: false }),
+    resolveValue: (v) => resolveNumber(v),
     allowNegative: true,
   });
   return properties ? { properties } : null;
@@ -41,7 +41,7 @@ export const resolveSpace = ({
     return wrapChild("& > :not(:last-child)", { [reverseVar]: "1" });
   }
 
-  const resolved = resolveNumber(`${negative}${value}`, { fraction: false });
+  const resolved = resolveNumber(`${negative}${value}`);
   if (!resolved) return null;
 
   const [start, end] = MARGIN_PROPERTY_MAP[`m${axis}`];

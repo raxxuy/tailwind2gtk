@@ -1,20 +1,18 @@
 import type { ResolvedConfig } from "../types/config";
+import type { KeyframeStep } from "../types/css";
 
-export const generateKeyframes = (config: ResolvedConfig): string => {
-  const keyframes = [];
+const serializeStep = ({ selector, declarations }: KeyframeStep): string => {
+  const body = declarations
+    .map(({ property, value }) => `    ${property}: ${value};`)
+    .join("\n");
 
-  for (const [name, steps] of Object.entries(config.extra.keyframes)) {
-    const body = steps
-      .map(({ selector, declarations }) => {
-        const decls = declarations
-          .map(({ property, value }) => `    ${property}: ${value};`)
-          .join("\n");
-        return `  ${selector} {\n${decls}\n  }`;
-      })
-      .join("\n");
-
-    keyframes.push(`@keyframes ${name} {\n${body}\n}`);
-  }
-
-  return keyframes.join("\n");
+  return `  ${selector} {\n${body}\n  }`;
 };
+
+export const generateKeyframes = (config: ResolvedConfig): string =>
+  Object.entries(config.extra.keyframes)
+    .map(
+      ([name, steps]) =>
+        `@keyframes ${name} {\n${steps.map(serializeStep).join("\n")}\n}`,
+    )
+    .join("\n");

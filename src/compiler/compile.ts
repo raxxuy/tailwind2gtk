@@ -18,9 +18,7 @@ export const compileClass = (
 
 export const compileCSS = (cls: string, config: ResolvedConfig): string => {
   const rule = compileClass(cls, config);
-  if (!rule) return "";
-
-  return serializeRule(rule);
+  return rule ? serializeRule(rule) : "";
 };
 
 export const compile = (

@@ -62,34 +62,29 @@ const resolvePseudoArg = (arg: string): string => {
  * @example "[&:nth-child(2n)]:hover:bg-blue-500" -> ["[&:nth-child(2n)]", "hover", "bg-blue-500"]
  */
 const tokenizeClass = (cls: string): string[] => {
-  const segments: string[] = [];
-  let current = "";
-  let depth = 0;
+  const segments = [""];
+  const openBrackets: string[] = [];
 
-  for (let i = 0; i < cls.length; i++) {
-    const char = cls[i];
-
-    if (char === "[" || char === "(") depth++;
-    if (char === "]" || char === ")") {
-      if (--depth < 0) {
-        throw new Error(`Unbalanced brackets in class string: ${cls}`);
-      }
-    }
-
-    if (char === ":" && depth === 0) {
-      segments.push(current);
-      current = "";
+  for (const char of cls) {
+    if (char === ":" && openBrackets.length === 0) {
+      segments.push("");
       continue;
     }
 
-    current += char;
+    if (char === "[" || char === "(") openBrackets.push(char);
+
+    if ((char === "]" || char === ")") && !openBrackets.pop()) {
+      throw new Error(`Unbalanced brackets in class string: ${cls}`);
+    }
+
+    segments[segments.length - 1] += char;
   }
 
-  if (depth !== 0) {
+  if (openBrackets.length > 0) {
     throw new Error(`Unbalanced brackets in class string: ${cls}`);
   }
 
-  if (current) segments.push(current);
+  if (!segments.at(-1)) segments.pop();
   return segments;
 };
 
@@ -99,25 +94,33 @@ const tokenizeClass = (cls: string): string[] => {
 const classifyVariantSegment = (segment: string): Variant | null => {
   // Arbitrary Variants
   if (segment.startsWith("[") && segment.endsWith("]")) {
-    return { kind: "arbitrary", value: segment };
+    return {
+      kind: "arbitrary",
+      value: segment,
+    };
   }
 
   // Media Queries
   if (segment in MEDIA_QUERIES) {
-    return { kind: "media", query: MEDIA_QUERIES[segment] };
+    return {
+      kind: "media",
+      query: MEDIA_QUERIES[segment],
+    };
   }
 
-  if (segment === "*") {
-    return { kind: "selector", value: "*" };
-  }
-
-  if (segment === "**") {
-    return { kind: "selector", value: "**" };
+  if (segment === "*" || segment === "**") {
+    return {
+      kind: "selector",
+      value: segment,
+    };
   }
 
   // nth-[...] / nth-last-[...]
   if (NTH_BRACKET_RE.test(segment)) {
-    return { kind: "pseudo", value: resolvePseudoArg(segment) };
+    return {
+      kind: "pseudo",
+      value: resolvePseudoArg(segment),
+    };
   }
 
   // not-...
@@ -129,7 +132,10 @@ const classifyVariantSegment = (segment: string): Variant | null => {
   }
 
   if (segment in PSEUDO_SHORTHANDS) {
-    return { kind: "pseudo", value: resolvePseudoArg(segment) };
+    return {
+      kind: "pseudo",
+      value: resolvePseudoArg(segment),
+    };
   }
 
   const openParenIndex = segment.indexOf("(");
@@ -138,7 +144,10 @@ const classifyVariantSegment = (segment: string): Variant | null => {
 
   // Pseudo-classes
   if (PSEUDO_CLASSES.has(basePseudoName)) {
-    return { kind: "pseudo", value: segment };
+    return {
+      kind: "pseudo",
+      value: segment,
+    };
   }
 
   throw new Error(`Unknown variant segment: ${segment}`);
@@ -152,6 +161,7 @@ export const parseClass = (rawClass: string): ParsedClass => {
   const utility = tokens.at(-1) ?? "";
 
   const variantSegments = tokens.slice(0, -1);
+
   const variants = variantSegments
     .map(classifyVariantSegment)
     .filter((variant) => !!variant);

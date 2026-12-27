@@ -3,7 +3,7 @@ export const defaultVariables: Record<string, string> = {
   "transition-timing-function": "cubic-bezier(0.4, 0, 0.2, 1)",
   "font-family": "var(--font-sans)",
   "mono-font-family": "var(--font-mono)",
-} as const;
+};
 
 export const defaultThemeVariables: Record<string, string> = {
   "border-spacing-x": "0",
@@ -78,4 +78,4 @@ export const defaultThemeVariables: Record<string, string> = {
   ease: "initial",
   "text-shadow-color": "initial",
   "text-shadow-alpha": "100%",
-} as const;
+};

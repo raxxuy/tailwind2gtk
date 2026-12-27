@@ -25,10 +25,7 @@ export const resolveTranslate = ({
   const properties = resolveSidedProperty({
     utility,
     sideMap: TRANSLATE_PROPERTY_MAP,
-    resolveValue: (v) =>
-      resolveNumber(v, {
-        fraction: false,
-      }),
+    resolveValue: (v) => resolveNumber(v),
     allowNegative: true,
     formatProperty: (prop, value) =>
       prop === "--tw-translate-x"

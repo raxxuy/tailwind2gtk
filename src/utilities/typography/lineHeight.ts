@@ -18,7 +18,7 @@ const resolveLineHeightValue = (
 
   if (value in config.leading) return `var(--leading-${value})`;
 
-  return resolveNumber(value, { fraction: false });
+  return resolveNumber(value);
 };
 
 export const resolveLineHeight = ({

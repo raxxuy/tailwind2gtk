@@ -13,8 +13,15 @@ export const resolveConfig = (css: string): ResolvedConfig => {
   const keyframes = extractKeyframes(css);
   const merged = mergeThemeVariables(vars, defaults);
 
-  merged.extra.apply = { ...merged.extra.apply, ...applyRules };
-  merged.extra.keyframes = { ...merged.extra.keyframes, ...keyframes };
+  merged.extra.apply = {
+    ...merged.extra.apply,
+    ...applyRules,
+  };
+
+  merged.extra.keyframes = {
+    ...merged.extra.keyframes,
+    ...keyframes,
+  };
 
   return merged;
 };

@@ -13,7 +13,7 @@ const resolveMinWidthValue = (
 
   if (value in config.container) return `var(--container-${value})`;
 
-  return resolveNumber(value, { fraction: false });
+  return resolveNumber(value);
 };
 
 export const resolveMinWidth = ({

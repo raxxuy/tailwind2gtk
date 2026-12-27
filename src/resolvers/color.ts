@@ -1,6 +1,5 @@
 import type { ResolvedConfig } from "../types";
-import { parseArbitrary } from "./arbitrary";
-import { unwrapVarRef } from "./token";
+import { resolveToken } from "./token";
 
 const COLOR_FUNC_PATTERN =
   /^(rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch|color|color-mix)\(/i;
@@ -11,15 +10,24 @@ const statics: Record<string, string> = {
   inherit: "inherit",
   current: "currentColor",
   transparent: "transparent",
-} as const;
+};
 
 export const parseAlphaSuffix = (
   utility: string,
 ): { base: string; alpha: string | null } => {
   const match = utility.match(/^(.+)\/(\d+(?:\.\d+)?)$/);
-  return match
-    ? { base: match[1], alpha: match[2] }
-    : { base: utility, alpha: null };
+
+  if (!match) {
+    return {
+      base: utility,
+      alpha: null,
+    };
+  }
+
+  return {
+    base: match[1],
+    alpha: match[2],
+  };
 };
 
 export const injectColorVar = (
@@ -35,16 +43,6 @@ export const injectColorVar = (
 export const looksLikeColor = (value: string): boolean =>
   HEX_PATTERN.test(value) || COLOR_FUNC_PATTERN.test(value);
 
-const parseOpacitySuffix = (
-  value: string,
-): { base: string; opacity: string } | null => {
-  const match = value.match(/^(.+)\/(\d+(?:\.\d+)?)$/);
-  return match ? { base: match[1], opacity: match[2] } : null;
-};
-
-const oklch = (source: string, opacity: string): string =>
-  `oklch(from ${source} l c h / ${opacity}%)`;
-
 export const resolveColor = (
   value: string,
   config: ResolvedConfig,
@@ -52,28 +50,16 @@ export const resolveColor = (
 ): string | null => {
   if (value in statics) return statics[value];
 
-  const withOpacity = parseOpacitySuffix(value);
-  if (withOpacity) {
-    const { base, opacity } = withOpacity;
+  const { base, alpha } = parseAlphaSuffix(value);
 
-    if (base in config.color) return oklch(`var(--color-${base})`, opacity);
+  const color = resolveToken({
+    value: base,
+    tokenMap: config.color,
+    formatVar: (name) => `var(--color-${name})`,
+    extra,
+    validator: looksLikeColor,
+  });
 
-    const varRef = unwrapVarRef(base, extra);
-    if (varRef) return oklch(`var(${varRef})`, opacity);
-
-    const arbitrary = parseArbitrary(base);
-    if (arbitrary && looksLikeColor(arbitrary)) {
-      return oklch(arbitrary, opacity);
-    }
-
-    return null;
-  }
-
-  if (value in config.color) return `var(--color-${value})`;
-
-  const varRef = unwrapVarRef(value, extra);
-  if (varRef) return `var(${varRef})`;
-
-  const arbitrary = parseArbitrary(value);
-  return arbitrary && looksLikeColor(arbitrary) ? arbitrary : null;
+  if (!color || !alpha) return color;
+  return `oklch(from ${color} l c h / ${alpha}%)`;
 };

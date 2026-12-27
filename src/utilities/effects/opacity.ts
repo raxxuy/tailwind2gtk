@@ -6,7 +6,6 @@ const resolveOpacityValue = (utility: string): string | null => {
   if (!match) return null;
 
   return resolveNumber(match[1], {
-    fraction: false,
     px: false,
     spacing: false,
     unit: "%",

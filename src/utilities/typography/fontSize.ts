@@ -26,7 +26,7 @@ const resolveFontSizeValue = (
   if (!resolved) return null;
 
   const lh = explicitLh
-    ? resolveNumber(explicitLh, { px: false, fraction: false })
+    ? resolveNumber(explicitLh, { px: false })
     : value in config.text &&
         (config.text[value] as CompoundValue)["line-height"]
       ? `var(--tw-leading, var(--text-${value}--line-height))`

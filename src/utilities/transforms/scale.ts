@@ -27,7 +27,6 @@ export const resolveScale = ({
     sideMap: SCALE_PROPERTY_MAP,
     resolveValue: (v) =>
       resolveNumber(v, {
-        fraction: false,
         px: false,
         spacing: false,
         unit: " / 100",

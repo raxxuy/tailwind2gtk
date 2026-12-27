@@ -8,7 +8,6 @@ const resolveBackdropSepiaValue = (utility: string): string | null => {
   if (!match) return null;
 
   const resolved = resolveNumber(match[1], {
-    fraction: false,
     px: false,
     spacing: false,
     unit: "%",
