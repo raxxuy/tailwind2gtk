@@ -23,10 +23,10 @@
   "author": "raxxuy",
   "license": "MIT",
   "devDependencies": {
-    "@biomejs/biome": "^2.5.13",
-    "@tailwindcss/cli": "^4.3.3",
-    "@types/node": "^26.5.1",
+    "@biomejs/biome": "^2.6.12",
+    "@tailwindcss/cli": "^4.3.5",
+    "@types/node": "^26.6.12",
     "ags": "github:Aylur/ags",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   }
 }
