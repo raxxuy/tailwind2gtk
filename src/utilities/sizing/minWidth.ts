@@ -11,7 +11,9 @@ const resolveMinWidthValue = (
 
   const [, value] = match;
 
-  if (value in config.container) return `var(--container-${value})`;
+  if (Object.hasOwn(config.container, value)) {
+    return `var(--container-${value})`;
+  }
 
   return resolveNumber(value);
 };

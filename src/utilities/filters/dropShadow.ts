@@ -38,7 +38,9 @@ const resolveDropShadowValue = (
     tokenMap: config["drop-shadow"],
     formatVar: (v) =>
       [
-        `drop-shadow(var(--drop-shadow-${v}))`,
+        alpha
+          ? "var(--tw-drop-shadow-size)"
+          : `drop-shadow(var(--drop-shadow-${v}))`,
         `drop-shadow(${injectColorVar(config["drop-shadow"][v], "--tw-drop-shadow-color", alpha ?? undefined)})`,
       ] as [string, string],
   });

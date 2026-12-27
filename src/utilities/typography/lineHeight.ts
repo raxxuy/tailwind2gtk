@@ -16,7 +16,7 @@ const resolveLineHeightValue = (
 
   const [, value] = match;
 
-  if (value in config.leading) return `var(--leading-${value})`;
+  if (Object.hasOwn(config.leading, value)) return `var(--leading-${value})`;
 
   return resolveNumber(value);
 };

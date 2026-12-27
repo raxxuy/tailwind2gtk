@@ -9,14 +9,18 @@ const resolveLetterSpacingValue = (
   utility: string,
   config: ResolvedConfig,
 ): string | null => {
-  const match = utility.match(/^tracking-(.*)$/);
+  const match = utility.match(/^(-?)tracking-(.*)$/);
   if (!match) return null;
 
-  return resolveToken({
-    value: match[1],
+  const [, negative, value] = match;
+
+  const resolved = resolveToken({
+    value,
     tokenMap: config.tracking,
     formatVar: (v) => `var(--tracking-${v})`,
   });
+
+  return resolved && negative ? `calc(${resolved} * -1)` : resolved;
 };
 
 export const resolveLetterSpacing = ({

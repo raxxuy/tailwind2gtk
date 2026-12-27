@@ -20,8 +20,7 @@ export const resolveTransitionDelay = ({
 
   return {
     properties: {
-      "--tw-delay": value,
-      ...(value === "initial" ? { "transition-delay": value } : {}),
+      "transition-delay": value,
     },
   };
 };

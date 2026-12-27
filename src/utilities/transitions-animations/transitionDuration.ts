@@ -23,7 +23,7 @@ export const resolveTransitionDuration = ({
   return {
     properties: {
       "--tw-duration": value,
-      ...(value === "initial" ? { "transition-duration": value } : {}),
+      ...(value === "initial" ? {} : { "transition-duration": value }),
     },
   };
 };

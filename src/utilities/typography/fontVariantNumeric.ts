@@ -16,8 +16,8 @@ const VARIANT_NUMERIC_MAP: Record<string, string> = {
 const resolveFontVariantNumericValue = (
   utility: string,
 ): [string, string | null] | null => {
+  if (!Object.hasOwn(VARIANT_NUMERIC_MAP, utility)) return null;
   const value = VARIANT_NUMERIC_MAP[utility];
-  if (!value) return null;
 
   const variable = getTailwindVariable(utility);
   if (variable) {

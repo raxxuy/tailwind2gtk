@@ -13,7 +13,7 @@ export const resolveTransitionBehavior = ({
 
   const [, value] = match;
 
-  if (value in BEHAVIOR_MAP) {
+  if (Object.hasOwn(BEHAVIOR_MAP, value)) {
     return {
       properties: {
         "transition-behavior": BEHAVIOR_MAP[value],

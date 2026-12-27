@@ -36,7 +36,17 @@ const applyClassified = (
       return;
     }
     case "record": {
-      config[classified.key][classified.token] = value;
+      const bucket: Record<string, string | CompoundValue> =
+        config[classified.key];
+
+      const existing = bucket[classified.token];
+
+      if (isCompoundValue(existing)) {
+        existing.value = value;
+        return;
+      }
+
+      bucket[classified.token] = value;
       return;
     }
     case "modifier": {

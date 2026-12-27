@@ -5,5 +5,11 @@ export const readCache = (
   options: CacheOptions,
 ): Record<string, string> => {
   const raw = options.readFile(path);
-  return raw ? JSON.parse(raw) : {};
+  if (!raw) return {};
+
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return {};
+  }
 };

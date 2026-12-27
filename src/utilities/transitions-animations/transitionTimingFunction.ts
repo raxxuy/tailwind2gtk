@@ -32,7 +32,7 @@ export const resolveTransitionTimingFunction = ({
   return {
     properties: {
       "--tw-ease": value,
-      "transition-timing-function": value,
+      ...(value === "initial" ? {} : { "transition-timing-function": value }),
     },
   };
 };

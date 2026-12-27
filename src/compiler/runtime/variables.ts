@@ -28,4 +28,4 @@ export const TW_VARIABLES: Record<string, string> = {
 } as const;
 
 export const getTailwindVariable = (key: string): string | null =>
-  key in TW_VARIABLES ? `--tw-${TW_VARIABLES[key]}` : null;
+  Object.hasOwn(TW_VARIABLES, key) ? `--tw-${TW_VARIABLES[key]}` : null;

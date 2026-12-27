@@ -22,7 +22,9 @@ export const resolveToken = <T = string>({
   extra,
   validator,
 }: TokenResolverProps<T>): T | string | null => {
-  if (tokenMap && value in tokenMap) return formatVar ? formatVar(value) : null;
+  if (tokenMap && Object.hasOwn(tokenMap, value)) {
+    return formatVar ? formatVar(value) : null;
+  }
 
   const varRef = unwrapVarRef(value, extra);
   if (varRef) return `var(${varRef})`;

@@ -10,7 +10,7 @@ const resolveBackgroundClipValue = (utility: string): string | null => {
   const match = utility.match(/^bg-clip-(.*)$/);
   if (!match) return null;
 
-  if (match[1] in CLIP_MAP) return CLIP_MAP[match[1]];
+  if (Object.hasOwn(CLIP_MAP, match[1])) return CLIP_MAP[match[1]];
 
   return null;
 };

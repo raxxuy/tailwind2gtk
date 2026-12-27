@@ -1,9 +1,11 @@
 const queue = new Set<string>();
-let writing = false;
+const state = { writing: false };
 
 export const enqueue = (classes: string[]): void => {
   for (const cls of classes) queue.add(cls);
 };
+
+export const hasQueued = (): boolean => queue.size > 0;
 
 export const drainQueue = (): string[] => {
   const drained = [...queue];
@@ -11,7 +13,8 @@ export const drainQueue = (): string[] => {
   return drained;
 };
 
-export const isWriting = (): boolean => writing;
+export const isWriting = (): boolean => state.writing;
+
 export const setWriting = (value: boolean): void => {
-  writing = value;
+  state.writing = value;
 };

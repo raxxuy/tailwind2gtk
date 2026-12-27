@@ -4,7 +4,7 @@ import { resolveToken } from "./token";
 const COLOR_FUNC_PATTERN =
   /^(rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch|color|color-mix)\(/i;
 const HEX_PATTERN = /^#[0-9a-f]{3,8}$/i;
-const COLOR_FN_RE = /rgba?\([^)]+\)/g;
+const COLOR_FN_RE = /rgba?\((?:[^()]|\([^()]*\))+\)/g;
 
 const statics: Record<string, string> = {
   inherit: "inherit",
@@ -48,7 +48,7 @@ export const resolveColor = (
   config: ResolvedConfig,
   extra?: string,
 ): string | null => {
-  if (value in statics) return statics[value];
+  if (Object.hasOwn(statics, value)) return statics[value];
 
   const { base, alpha } = parseAlphaSuffix(value);
 

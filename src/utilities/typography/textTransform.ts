@@ -10,7 +10,7 @@ const TRANSFORM_MAP: Record<string, string> = {
 export const resolveTextTransform = ({
   utility,
 }: UtilityResolverProps): StyleRule | null => {
-  if (utility in TRANSFORM_MAP) {
+  if (Object.hasOwn(TRANSFORM_MAP, utility)) {
     return {
       properties: {
         "text-transform": TRANSFORM_MAP[utility],

@@ -4,9 +4,22 @@ import { resolveConfig } from "../config/resolve";
 import { generateApply } from "../theme/apply";
 import { generateKeyframes } from "../theme/keyframes";
 import { generateRoot } from "../theme/root";
-import type { CacheOptions } from "../types/config";
-import { drainQueue, enqueue, isWriting, setWriting } from "./queue";
+import type { CacheOptions, ResolvedConfig } from "../types/config";
+import { drainQueue, enqueue, hasQueued, isWriting, setWriting } from "./queue";
 import { readCache } from "./read";
+
+const builtExtendCss = new Map<string, string | null>();
+
+const generateCss = (
+  cache: Record<string, string>,
+  config: ResolvedConfig,
+): string =>
+  [
+    generateRoot(config),
+    generateKeyframes(config),
+    generateApply(config),
+    ...Object.values(cache),
+  ].join("\n");
 
 export const updateCache = async (
   classes: string[],
@@ -15,46 +28,41 @@ export const updateCache = async (
   enqueue(classes);
 
   if (isWriting()) return;
-  setWriting(true);
 
   const jsonPath = options.jsonPath ?? "utilities.json";
   const cssPath = options.cssPath ?? "utilities.css";
 
-  const extendCss = options.extendPath
-    ? options.readFile(options.extendPath)
-    : null;
+  const readExtendCss = () =>
+    options.extendPath ? options.readFile(options.extendPath) : null;
 
-  const config = extendCss ? resolveConfig(extendCss) : defaults;
+  const isStale = (extendCss: string | null) =>
+    builtExtendCss.get(cssPath) !== extendCss;
+
+  setWriting(true);
 
   try {
-    let pending = drainQueue();
-
-    while (pending.length > 0) {
+    while (hasQueued() || isStale(readExtendCss())) {
+      const pending = drainQueue();
+      const extendCss = readExtendCss();
+      const stale = isStale(extendCss);
       const cache = readCache(jsonPath, options);
 
-      const newClasses = pending.filter((cls) => !(cls in cache));
+      const toCompile = stale
+        ? [...Object.keys(cache), ...pending]
+        : pending.filter((cls) => !(cls in cache));
 
-      if (newClasses.length > 0) {
-        const generated = compile(newClasses, config);
-        for (const cls of newClasses) {
-          if (!(cls in generated)) generated[cls] = "";
-        }
-        Object.assign(cache, generated);
+      if (toCompile.length === 0 && !stale) continue;
 
-        const css = [
-          generateRoot(config),
-          generateKeyframes(config),
-          generateApply(config),
-          ...Object.values(cache),
-        ].join("\n");
+      const config = extendCss ? resolveConfig(extendCss) : defaults;
 
-        await options.writeFile(jsonPath, JSON.stringify(cache, null, 2));
-        await options.writeFile(cssPath, css);
+      for (const cls of toCompile) cache[cls] = "";
+      Object.assign(cache, compile(toCompile, config));
 
-        options.onCacheUpdate?.(cache, config);
-      }
+      await options.writeFile(cssPath, generateCss(cache, config));
+      await options.writeFile(jsonPath, JSON.stringify(cache, null, 2));
+      builtExtendCss.set(cssPath, extendCss);
 
-      pending = drainQueue();
+      options.onCacheUpdate?.(cache, config);
     }
   } finally {
     setWriting(false);

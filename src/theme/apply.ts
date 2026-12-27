@@ -9,7 +9,7 @@ const compileApplyNode = (
 ): StyleRule => {
   const rules = node.classes
     .map((c) => compileClass(c, config))
-    .filter((r): r is StyleRule => r !== null);
+    .filter((r) => r !== null);
 
   const ownProperties = Object.assign({}, ...rules.map((r) => r.properties));
   const inheritedChildren = rules.flatMap((r) => r.children ?? []);
@@ -29,6 +29,6 @@ const compileApplyNode = (
 export const generateApply = (config: ResolvedConfig): string =>
   Object.entries(config.extra.apply)
     .map(([selector, node]) =>
-      serializeRule(compileApplyNode(`.${selector}`, node, config)),
+      serializeRule(compileApplyNode(selector, node, config)),
     )
     .join("\n");

@@ -119,10 +119,7 @@ export const extractApplyRules = (
 
     if (!selector) continue;
 
-    const key =
-      node === root
-        ? selector.trim().replace(/^\./, "")
-        : normalizeChildKey(selector);
+    const key = node === root ? selector.trim() : normalizeChildKey(selector);
 
     node.children[key] ??= {
       classes: [],

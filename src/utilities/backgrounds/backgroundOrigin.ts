@@ -10,7 +10,7 @@ const resolveBackgroundOriginValue = (utility: string): string | null => {
   const match = utility.match(/^bg-origin-(.*)$/);
   if (!match) return null;
 
-  if (match[1] in ORIGIN_MAP) return ORIGIN_MAP[match[1]];
+  if (Object.hasOwn(ORIGIN_MAP, match[1])) return ORIGIN_MAP[match[1]];
 
   return null;
 };

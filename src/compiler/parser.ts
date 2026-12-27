@@ -50,7 +50,7 @@ const resolvePseudoArg = (arg: string): string => {
   const notMatch = arg.match(NOT_RE);
   if (notMatch) return `not(:${resolvePseudoArg(notMatch[1])})`;
 
-  if (arg in PSEUDO_SHORTHANDS) return PSEUDO_SHORTHANDS[arg];
+  if (Object.hasOwn(PSEUDO_SHORTHANDS, arg)) return PSEUDO_SHORTHANDS[arg];
 
   if (PSEUDO_CLASSES.has(arg)) return arg;
 
@@ -101,7 +101,7 @@ const classifyVariantSegment = (segment: string): Variant | null => {
   }
 
   // Media Queries
-  if (segment in MEDIA_QUERIES) {
+  if (Object.hasOwn(MEDIA_QUERIES, segment)) {
     return {
       kind: "media",
       query: MEDIA_QUERIES[segment],
@@ -131,7 +131,7 @@ const classifyVariantSegment = (segment: string): Variant | null => {
     };
   }
 
-  if (segment in PSEUDO_SHORTHANDS) {
+  if (Object.hasOwn(PSEUDO_SHORTHANDS, segment)) {
     return {
       kind: "pseudo",
       value: resolvePseudoArg(segment),
@@ -157,8 +157,16 @@ const classifyVariantSegment = (segment: string): Variant | null => {
  * Converts a raw utility string into a {@link ParsedClass} object.
  */
 export const parseClass = (rawClass: string): ParsedClass => {
+  if (/[;{}]/.test(rawClass)) {
+    throw new Error(`Invalid character in class string: ${rawClass}`);
+  }
+
   const tokens = tokenizeClass(rawClass);
   const utility = tokens.at(-1) ?? "";
+
+  if (/^[^[(]*--|-$/.test(utility)) {
+    throw new Error(`Misplaced minus in class string: ${rawClass}`);
+  }
 
   const variantSegments = tokens.slice(0, -1);
 

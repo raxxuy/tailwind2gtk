@@ -17,6 +17,7 @@ const resolveFontFamilyValue = (
     tokenMap: config.font,
     formatVar: (v) => `var(--font-${v})`,
     extra: "family-name",
+    validator: (v) => !/^\d+$/.test(v),
   });
 };
 

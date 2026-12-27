@@ -1,3 +1,2 @@
-export const escapeClass = (cls: string): string => {
-  return cls.replace(/[:+*#[\]()/&.,%!>]/g, "\\$&");
-};
+export const escapeClass = (cls: string): string =>
+  cls.replace(/[^\w\-\u0080-\uffff]/g, "\\$&");

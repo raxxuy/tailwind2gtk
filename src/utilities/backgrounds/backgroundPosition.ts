@@ -17,7 +17,7 @@ const resolveBackgroundPositionValue = (utility: string): string | null => {
   const match = utility.match(/^bg-(.*)$/);
   if (!match) return null;
 
-  if (match[1] in POSITION_MAP) return POSITION_MAP[match[1]];
+  if (Object.hasOwn(POSITION_MAP, match[1])) return POSITION_MAP[match[1]];
 
   const positionMatch = utility.match(/^bg-position-(.*)$/);
   if (!positionMatch) return null;

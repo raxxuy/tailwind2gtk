@@ -10,8 +10,6 @@ export const resolveOutlineStyle = ({
       properties: {
         "--tw-outline-style": "none",
         "outline-style": "none",
-        "outline-width": "2px solid transparent",
-        "outline-offset": "2px",
       },
     };
   }
@@ -22,7 +20,7 @@ export const resolveOutlineStyle = ({
   if (STYLE_SET.has(match[1])) {
     return {
       properties: {
-        "--tw-outline-style": "none",
+        "--tw-outline-style": match[1],
         "outline-style": match[1],
       },
     };

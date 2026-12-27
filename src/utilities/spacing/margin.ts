@@ -29,7 +29,7 @@ export const resolveMargin = ({
 export const resolveSpace = ({
   utility,
 }: UtilityResolverProps): StyleRule | null => {
-  const match = utility.match(/^(-?)space-(x|y)-(reverse|.+)$/);
+  const match = utility.match(/^(-?)space-(x|y)-(.+)$/);
   if (!match) return null;
 
   const [, negative, axis, value] = match;
@@ -37,7 +37,7 @@ export const resolveSpace = ({
   const reverseVar = getTailwindVariable(`space-${axis}`);
   if (!reverseVar) return null;
 
-  if (value === "reverse") {
+  if (value === "reverse" && !negative) {
     return wrapChild("& > :not(:last-child)", { [reverseVar]: "1" });
   }
 
