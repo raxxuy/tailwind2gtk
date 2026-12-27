@@ -23,6 +23,7 @@
   ],
   "scripts": {
     "build": "tsdown",
+    "test": "vitest run",
     "lint": "biome lint ./src",
     "format": "biome format ./src"
   },
