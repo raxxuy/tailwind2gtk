@@ -18,7 +18,6 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Build
         run: bun run build
-      # Append, never force-push: consumers' lockfiles pin commits on this branch.
       - name: Publish
         run: |
           git config user.name "github-actions[bot]"
