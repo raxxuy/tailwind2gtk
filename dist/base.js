@@ -53,7 +53,7 @@ const resolvePseudoArg = (arg) => {
 	}
 	const notMatch = arg.match(NOT_RE);
 	if (notMatch) return `not(:${resolvePseudoArg(notMatch[1])})`;
-	if (arg in PSEUDO_SHORTHANDS) return PSEUDO_SHORTHANDS[arg];
+	if (Object.hasOwn(PSEUDO_SHORTHANDS, arg)) return PSEUDO_SHORTHANDS[arg];
 	if (PSEUDO_CLASSES.has(arg)) return arg;
 	throw new Error(`Unknown pseudo-class in not(): ${arg}`);
 };
@@ -62,24 +62,19 @@ const resolvePseudoArg = (arg) => {
 * @example "[&:nth-child(2n)]:hover:bg-blue-500" -> ["[&:nth-child(2n)]", "hover", "bg-blue-500"]
 */
 const tokenizeClass = (cls) => {
-	const segments = [];
-	let current = "";
-	let depth = 0;
-	for (let i = 0; i < cls.length; i++) {
-		const char = cls[i];
-		if (char === "[" || char === "(") depth++;
-		if (char === "]" || char === ")") {
-			if (--depth < 0) throw new Error(`Unbalanced brackets in class string: ${cls}`);
-		}
-		if (char === ":" && depth === 0) {
-			segments.push(current);
-			current = "";
+	const segments = [""];
+	const openBrackets = [];
+	for (const char of cls) {
+		if (char === ":" && openBrackets.length === 0) {
+			segments.push("");
 			continue;
 		}
-		current += char;
+		if (char === "[" || char === "(") openBrackets.push(char);
+		if ((char === "]" || char === ")") && !openBrackets.pop()) throw new Error(`Unbalanced brackets in class string: ${cls}`);
+		segments[segments.length - 1] += char;
 	}
-	if (depth !== 0) throw new Error(`Unbalanced brackets in class string: ${cls}`);
-	if (current) segments.push(current);
+	if (openBrackets.length > 0) throw new Error(`Unbalanced brackets in class string: ${cls}`);
+	if (!segments.at(-1)) segments.pop();
 	return segments;
 };
 /**
@@ -90,17 +85,13 @@ const classifyVariantSegment = (segment) => {
 		kind: "arbitrary",
 		value: segment
 	};
-	if (segment in MEDIA_QUERIES) return {
+	if (Object.hasOwn(MEDIA_QUERIES, segment)) return {
 		kind: "media",
 		query: MEDIA_QUERIES[segment]
 	};
-	if (segment === "*") return {
+	if (segment === "*" || segment === "**") return {
 		kind: "selector",
-		value: "*"
-	};
-	if (segment === "**") return {
-		kind: "selector",
-		value: "**"
+		value: segment
 	};
 	if (NTH_BRACKET_RE.test(segment)) return {
 		kind: "pseudo",
@@ -110,7 +101,7 @@ const classifyVariantSegment = (segment) => {
 		kind: "pseudo",
 		value: `not(:${resolvePseudoArg(segment.slice(4))})`
 	};
-	if (segment in PSEUDO_SHORTHANDS) return {
+	if (Object.hasOwn(PSEUDO_SHORTHANDS, segment)) return {
 		kind: "pseudo",
 		value: resolvePseudoArg(segment)
 	};
@@ -126,10 +117,13 @@ const classifyVariantSegment = (segment) => {
 * Converts a raw utility string into a {@link ParsedClass} object.
 */
 const parseClass = (rawClass) => {
+	if (/[;{}]/.test(rawClass)) throw new Error(`Invalid character in class string: ${rawClass}`);
 	const tokens = tokenizeClass(rawClass);
+	const utility = tokens.at(-1) ?? "";
+	if (/^[^[(]*--|-$/.test(utility)) throw new Error(`Misplaced minus in class string: ${rawClass}`);
 	return {
 		raw: rawClass,
-		utility: tokens.at(-1) ?? "",
+		utility,
 		variants: tokens.slice(0, -1).map(classifyVariantSegment).filter((variant) => !!variant)
 	};
 };
@@ -144,9 +138,7 @@ const isPseudoVariant = (v) => v.kind === "pseudo" && typeof v.value === "string
 const isSelectorVariant = (v) => v.kind === "selector" && typeof v.value === "string";
 const isArbitraryVariant = (v) => v.kind === "arbitrary" && typeof v.value === "string";
 // src/compiler/escape.ts
-const escapeClass = (cls) => {
-	return cls.replace(/[:+*#[\]()/&.,%!>]/g, "\\$&");
-};
+const escapeClass = (cls) => cls.replace(/[^\w\-\u0080-\uffff]/g, "\\$&");
 // src/utilities/backgrounds/backgroundClip.ts
 const CLIP_MAP = {
 	border: "border-box",
@@ -156,7 +148,7 @@ const CLIP_MAP = {
 const resolveBackgroundClipValue = (utility) => {
 	const match = utility.match(/^bg-clip-(.*)$/);
 	if (!match) return null;
-	if (match[1] in CLIP_MAP) return CLIP_MAP[match[1]];
+	if (Object.hasOwn(CLIP_MAP, match[1])) return CLIP_MAP[match[1]];
 	return null;
 };
 const resolveBackgroundClip = ({ utility }) => {
@@ -170,7 +162,7 @@ const unwrapVarRef = (value, extra) => {
 	return value.match(new RegExp(`^\\(${prefix}(--[^)]+)\\)$`))?.[1] ?? null;
 };
 const resolveToken = ({ value, tokenMap, formatVar, extra, validator }) => {
-	if (tokenMap && value in tokenMap) return formatVar ? formatVar(value) : null;
+	if (tokenMap && Object.hasOwn(tokenMap, value)) return formatVar ? formatVar(value) : null;
 	const varRef = unwrapVarRef(value, extra);
 	if (varRef) return `var(${varRef})`;
 	const arbitrary = parseArbitrary(value);
@@ -180,7 +172,7 @@ const resolveToken = ({ value, tokenMap, formatVar, extra, validator }) => {
 // src/resolvers/color.ts
 const COLOR_FUNC_PATTERN = /^(rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch|color|color-mix)\(/i;
 const HEX_PATTERN = /^#[0-9a-f]{3,8}$/i;
-const COLOR_FN_RE = /rgba?\([^)]+\)/g;
+const COLOR_FN_RE = /rgba?\((?:[^()]|\([^()]*\))+\)/g;
 const statics = {
 	inherit: "inherit",
 	current: "currentColor",
@@ -188,43 +180,31 @@ const statics = {
 };
 const parseAlphaSuffix = (utility) => {
 	const match = utility.match(/^(.+)\/(\d+(?:\.\d+)?)$/);
-	return match ? {
-		base: match[1],
-		alpha: match[2]
-	} : {
+	if (!match) return {
 		base: utility,
 		alpha: null
+	};
+	return {
+		base: match[1],
+		alpha: match[2]
 	};
 };
 const injectColorVar = (value, varName, alpha) => value.replace(COLOR_FN_RE, (match) => {
 	return `var(${varName}, ${alpha ? `oklab(from ${match} l a b / ${alpha}%)` : match})`;
 });
 const looksLikeColor = (value) => HEX_PATTERN.test(value) || COLOR_FUNC_PATTERN.test(value);
-const parseOpacitySuffix = (value) => {
-	const match = value.match(/^(.+)\/(\d+(?:\.\d+)?)$/);
-	return match ? {
-		base: match[1],
-		opacity: match[2]
-	} : null;
-};
-const oklch = (source, opacity) => `oklch(from ${source} l c h / ${opacity}%)`;
 const resolveColor = (value, config, extra) => {
-	if (value in statics) return statics[value];
-	const withOpacity = parseOpacitySuffix(value);
-	if (withOpacity) {
-		const { base, opacity } = withOpacity;
-		if (base in config.color) return oklch(`var(--color-${base})`, opacity);
-		const varRef = unwrapVarRef(base, extra);
-		if (varRef) return oklch(`var(${varRef})`, opacity);
-		const arbitrary = parseArbitrary(base);
-		if (arbitrary && looksLikeColor(arbitrary)) return oklch(arbitrary, opacity);
-		return null;
-	}
-	if (value in config.color) return `var(--color-${value})`;
-	const varRef = unwrapVarRef(value, extra);
-	if (varRef) return `var(${varRef})`;
-	const arbitrary = parseArbitrary(value);
-	return arbitrary && looksLikeColor(arbitrary) ? arbitrary : null;
+	if (Object.hasOwn(statics, value)) return statics[value];
+	const { base, alpha } = parseAlphaSuffix(value);
+	const color = resolveToken({
+		value: base,
+		tokenMap: config.color,
+		formatVar: (name) => `var(--color-${name})`,
+		extra,
+		validator: looksLikeColor
+	});
+	if (!color || !alpha) return color;
+	return `oklch(from ${color} l c h / ${alpha}%)`;
 };
 // src/utilities/backgrounds/backgroundColor.ts
 const resolveBackgroundColor = ({ utility, config }) => {
@@ -243,7 +223,7 @@ const ORIGIN_MAP = {
 const resolveBackgroundOriginValue = (utility) => {
 	const match = utility.match(/^bg-origin-(.*)$/);
 	if (!match) return null;
-	if (match[1] in ORIGIN_MAP) return ORIGIN_MAP[match[1]];
+	if (Object.hasOwn(ORIGIN_MAP, match[1])) return ORIGIN_MAP[match[1]];
 	return null;
 };
 const resolveBackgroundOrigin = ({ utility }) => {
@@ -266,7 +246,7 @@ const POSITION_MAP$1 = {
 const resolveBackgroundPositionValue = (utility) => {
 	const match = utility.match(/^bg-(.*)$/);
 	if (!match) return null;
-	if (match[1] in POSITION_MAP$1) return POSITION_MAP$1[match[1]];
+	if (Object.hasOwn(POSITION_MAP$1, match[1])) return POSITION_MAP$1[match[1]];
 	const positionMatch = utility.match(/^bg-position-(.*)$/);
 	if (!positionMatch) return null;
 	return resolveToken({ value: positionMatch[1] });
@@ -278,9 +258,9 @@ const resolveBackgroundPosition = ({ utility }) => {
 };
 // src/utilities/backgrounds/backgroundRepeat.ts
 const resolveBackgroundRepeat = ({ utility }) => {
-	const match = utility.match(/^bg-(repeat|no-repeat|repeat-x|repeat-y|round|space)$/);
+	const match = utility.match(/^bg-(repeat|no-repeat|repeat-x|repeat-y|repeat-round|repeat-space)$/);
 	if (!match) return null;
-	return { properties: { "background-repeat": match[1] } };
+	return { properties: { "background-repeat": match[1].replace(/^repeat-(?=round|space)/, "") } };
 };
 // src/utilities/backgrounds/backgroundSize.ts
 const resolveBackgroundSizeValue = (utility) => {
@@ -305,25 +285,26 @@ var backgrounds_exports = /* @__PURE__ */ __exportAll({
 	resolveBackgroundRepeat: () => resolveBackgroundRepeat,
 	resolveBackgroundSize: () => resolveBackgroundSize
 });
+// src/resolvers/sign.ts
+const splitSign = (value) => {
+	const negative = value.startsWith("-");
+	return {
+		negative,
+		raw: negative ? value.slice(1) : value,
+		sign: negative ? "-" : ""
+	};
+};
 // src/resolvers/sided.ts
 const resolveSidedProperty = ({ utility, sideMap, resolveValue, allowNegative = false, allowBare = false, formatProperty }) => {
-	const negative = allowNegative && utility.startsWith("-");
-	const rest = negative ? utility.slice(1) : utility;
-	if (!allowNegative && utility.startsWith("-")) return null;
+	const { negative, raw, sign } = splitSign(utility);
+	if (negative && !allowNegative) return null;
 	const prefixes = Object.keys(sideMap).sort((a, b) => b.length - a.length);
-	if (allowBare && prefixes.includes(rest)) {
-		const resolved = resolveValue("");
-		if (!resolved) return null;
-		return Object.fromEntries(sideMap[rest].map((p) => [p, formatProperty ? formatProperty(p, resolved) : resolved]));
-	}
-	const dashPrefix = prefixes.find((p) => rest.startsWith(`${p}-`));
-	if (dashPrefix) {
-		const rawValue = rest.slice(dashPrefix.length + 1);
-		const resolved = resolveValue(`${negative ? "-" : ""}${rawValue}`);
-		if (!resolved) return null;
-		return Object.fromEntries(sideMap[dashPrefix].map((p) => [p, formatProperty ? formatProperty(p, resolved) : resolved]));
-	}
-	return null;
+	const isBare = allowBare && prefixes.includes(raw);
+	const prefix = isBare ? raw : prefixes.find((candidate) => raw.startsWith(`${candidate}-`));
+	if (prefix === void 0) return null;
+	const resolved = resolveValue(isBare ? "" : `${sign}${raw.slice(prefix.length + 1)}`);
+	if (!resolved) return null;
+	return Object.fromEntries(sideMap[prefix].map((property) => [property, formatProperty ? formatProperty(property, resolved) : resolved]));
 };
 // src/utilities/borders/borderColor.ts
 const COLOR_PROPERTY_MAP = {
@@ -423,49 +404,19 @@ const TW_VARIABLES = {
 	"diagonal-fractions": "numeric-fraction",
 	"stacked-fractions": "numeric-fraction"
 };
-const getTailwindVariable = (key) => key in TW_VARIABLES ? `--tw-${TW_VARIABLES[key]}` : null;
-// src/resolvers/sign.ts
-const splitSign = (value) => {
-	const negative = value.startsWith("-");
-	return {
-		negative,
-		raw: negative ? value.slice(1) : value,
-		sign: negative ? "-" : ""
-	};
-};
+const getTailwindVariable = (key) => Object.hasOwn(TW_VARIABLES, key) ? `--tw-${TW_VARIABLES[key]}` : null;
 // src/resolvers/number.ts
-const DEFAULT_OPTIONS = {
-	arbitrary: true,
-	fraction: true,
-	px: true,
-	spacing: true,
-	varRef: true,
-	extra: "",
-	unit: ""
-};
-const resolveNumber = (value, options = {}) => {
-	const opts = {
-		...DEFAULT_OPTIONS,
-		...options
-	};
+const NUMBER_RE = /^\d*\.?\d+$/;
+const resolveNumber = (value, { extra, px = true, spacing = true, unit = "" } = {}) => {
 	const { negative, raw, sign } = splitSign(value);
-	if (opts.fraction) {
-		const fraction = raw.match(/^(\d+)\/(\d+)$/);
-		if (fraction) return `calc(${sign}${fraction[1]} / ${fraction[2]} * 100%)`;
-	}
-	if (opts.px && raw === "px") return `${sign}1px`;
-	if (opts.arbitrary) {
-		const arbitrary = parseArbitrary(raw);
-		if (arbitrary) return `${sign}${arbitrary}`;
-	}
-	if (opts.varRef) {
-		const varRef = unwrapVarRef(raw, opts.extra);
-		if (varRef) return negative ? `calc(var(${varRef}) * -1)` : `var(${varRef})`;
-	}
+	if (px && raw === "px") return `${sign}1px`;
+	const arbitrary = parseArbitrary(raw);
+	if (arbitrary) return negative ? `calc(${arbitrary} * -1)` : arbitrary;
+	const varRef = unwrapVarRef(raw, extra);
+	if (varRef) return negative ? `calc(var(${varRef}) * -1)` : `var(${varRef})`;
+	if (!NUMBER_RE.test(raw)) return null;
 	const num = Number(raw);
-	if (Number.isNaN(num)) return null;
-	if (opts.spacing) return `calc(var(--spacing) * ${negative ? -num : num})`;
-	const unit = opts.unit ?? "px";
+	if (spacing) return `calc(var(--spacing) * ${negative ? -num : num})`;
 	return negative ? `calc(${num}${unit} * -1)` : `${num}${unit}`;
 };
 // src/utilities/borders/borderWidth.ts
@@ -492,7 +443,6 @@ const resolveWidthValue$1 = (value) => {
 	return resolveNumber(value, {
 		px: false,
 		spacing: false,
-		fraction: false,
 		extra: "length",
 		unit: "px"
 	});
@@ -550,7 +500,6 @@ const resolveOutlineOffset = ({ utility }) => {
 	if (!match) return null;
 	const [, negative, value] = match;
 	const resolved = resolveNumber(`${negative}${value}`, {
-		fraction: false,
 		spacing: false,
 		px: false,
 		unit: "px"
@@ -569,14 +518,12 @@ const STYLE_SET = /* @__PURE__ */ new Set([
 const resolveOutlineStyle = ({ utility }) => {
 	if (utility === "outline-hidden") return { properties: {
 		"--tw-outline-style": "none",
-		"outline-style": "none",
-		"outline-width": "2px solid transparent",
-		"outline-offset": "2px"
+		"outline-style": "none"
 	} };
 	const match = utility.match(/^outline-(.+)$/);
 	if (!match) return null;
 	if (STYLE_SET.has(match[1])) return { properties: {
-		"--tw-outline-style": "none",
+		"--tw-outline-style": match[1],
 		"outline-style": match[1]
 	} };
 	return null;
@@ -587,7 +534,6 @@ const resolveWidthValue = (value) => {
 	return resolveNumber(value, {
 		px: false,
 		spacing: false,
-		fraction: false,
 		extra: "length",
 		unit: "px"
 	});
@@ -701,7 +647,6 @@ const resolveRingValue = (utility) => {
 	const match = utility.match(/^ring-(.+)$/);
 	if (!match) return null;
 	return resolveNumber(match[1], {
-		fraction: false,
 		px: false,
 		spacing: false,
 		unit: "px"
@@ -727,7 +672,6 @@ const resolveInsetRingValue = (utility) => {
 	const match = utility.match(/^inset-ring-(.+)$/);
 	if (!match) return null;
 	return resolveNumber(match[1], {
-		fraction: false,
 		px: false,
 		spacing: false,
 		unit: "px"
@@ -752,7 +696,6 @@ const resolveRingOffsetWidthValue = (utility) => {
 	const match = utility.match(/^ring-offset-(.+)$/);
 	if (!match) return null;
 	return resolveNumber(match[1], {
-		fraction: false,
 		px: false,
 		spacing: false,
 		unit: "px"
@@ -778,7 +721,6 @@ const resolveOpacityValue = (utility) => {
 	const match = utility.match(/^opacity-(.*)$/);
 	if (!match) return null;
 	return resolveNumber(match[1], {
-		fraction: false,
 		px: false,
 		spacing: false,
 		unit: "%"
@@ -857,7 +799,6 @@ const resolveBackdropBrightnessValue = (utility) => {
 	const match = utility.match(/^backdrop-brightness-(.*)$/);
 	if (!match) return null;
 	const resolved = resolveNumber(match[1], {
-		fraction: false,
 		px: false,
 		spacing: false,
 		unit: "%"
@@ -877,7 +818,6 @@ const resolveBackdropContrastValue = (utility) => {
 	const match = utility.match(/^backdrop-contrast-(.*)$/);
 	if (!match) return null;
 	const resolved = resolveNumber(match[1], {
-		fraction: false,
 		px: false,
 		spacing: false,
 		unit: "%"
@@ -910,7 +850,6 @@ const resolveBackdropGrayscaleValue = (utility) => {
 	const match = utility.match(/^backdrop-grayscale-(.*)$/);
 	if (!match) return null;
 	const resolved = resolveNumber(match[1], {
-		fraction: false,
 		px: false,
 		spacing: false,
 		unit: "%"
@@ -931,7 +870,6 @@ const resolveBackdropHueRotateValue = (utility) => {
 	if (!match) return null;
 	const [, negative, value] = match;
 	const resolved = resolveNumber(`${negative}${value}`, {
-		fraction: false,
 		px: false,
 		spacing: false,
 		unit: "deg"
@@ -952,7 +890,6 @@ const resolveBackdropInvertValue = (utility) => {
 	const match = utility.match(/^backdrop-invert-(.*)$/);
 	if (!match) return null;
 	const resolved = resolveNumber(match[1], {
-		fraction: false,
 		px: false,
 		spacing: false,
 		unit: "%"
@@ -972,7 +909,6 @@ const resolveBackdropOpacityValue = (utility) => {
 	const match = utility.match(/^backdrop-opacity-(.*)$/);
 	if (!match) return null;
 	const resolved = resolveNumber(match[1], {
-		fraction: false,
 		px: false,
 		spacing: false,
 		unit: "%"
@@ -992,7 +928,6 @@ const resolveBackdropSaturateValue = (utility) => {
 	const match = utility.match(/^backdrop-saturate-(.*)$/);
 	if (!match) return null;
 	const resolved = resolveNumber(match[1], {
-		fraction: false,
 		px: false,
 		spacing: false,
 		unit: "%"
@@ -1013,7 +948,6 @@ const resolveBackdropSepiaValue = (utility) => {
 	const match = utility.match(/^backdrop-sepia-(.*)$/);
 	if (!match) return null;
 	const resolved = resolveNumber(match[1], {
-		fraction: false,
 		px: false,
 		spacing: false,
 		unit: "%"
@@ -1054,7 +988,6 @@ const resolveBrightnessValue = (utility) => {
 	const match = utility.match(/^brightness-(.*)$/);
 	if (!match) return null;
 	const resolved = resolveNumber(match[1], {
-		fraction: false,
 		px: false,
 		spacing: false,
 		unit: "%"
@@ -1074,7 +1007,6 @@ const resolveContrastValue = (utility) => {
 	const match = utility.match(/^contrast-(.*)$/);
 	if (!match) return null;
 	const resolved = resolveNumber(match[1], {
-		fraction: false,
 		px: false,
 		spacing: false,
 		unit: "%"
@@ -1100,7 +1032,7 @@ const resolveDropShadowValue = (utility, config) => {
 	const resolved = resolveToken({
 		value,
 		tokenMap: config["drop-shadow"],
-		formatVar: (v) => [`drop-shadow(var(--drop-shadow-${v}))`, `drop-shadow(${injectColorVar(config["drop-shadow"][v], "--tw-drop-shadow-color", alpha ?? void 0)})`]
+		formatVar: (v) => [alpha ? "var(--tw-drop-shadow-size)" : `drop-shadow(var(--drop-shadow-${v}))`, `drop-shadow(${injectColorVar(config["drop-shadow"][v], "--tw-drop-shadow-color", alpha ?? void 0)})`]
 	});
 	if (!resolved) return null;
 	if (typeof resolved === "string") return ["var(--tw-drop-shadow-size)", `drop-shadow(${injectColorVar(resolved, "--tw-drop-shadow-color", alpha ?? void 0)})`];
@@ -1143,7 +1075,6 @@ const resolveGrayscaleValue = (utility) => {
 	const match = utility.match(/^grayscale-(.*)$/);
 	if (!match) return null;
 	const resolved = resolveNumber(match[1], {
-		fraction: false,
 		px: false,
 		spacing: false,
 		unit: "%"
@@ -1164,7 +1095,6 @@ const resolveHueRotateValue = (utility) => {
 	if (!match) return null;
 	const [, negative, value] = match;
 	const resolved = resolveNumber(`${negative}${value}`, {
-		fraction: false,
 		px: false,
 		spacing: false,
 		unit: "deg"
@@ -1185,7 +1115,6 @@ const resolveInvertValue = (utility) => {
 	const match = utility.match(/^invert-(.*)$/);
 	if (!match) return null;
 	const resolved = resolveNumber(match[1], {
-		fraction: false,
 		px: false,
 		spacing: false,
 		unit: "%"
@@ -1205,7 +1134,6 @@ const resolveSaturateValue = (utility) => {
 	const match = utility.match(/^saturate-(.*)$/);
 	if (!match) return null;
 	const resolved = resolveNumber(match[1], {
-		fraction: false,
 		px: false,
 		spacing: false,
 		unit: "%"
@@ -1226,7 +1154,6 @@ const resolveSepiaValue = (utility) => {
 	const match = utility.match(/^sepia-(.*)$/);
 	if (!match) return null;
 	const resolved = resolveNumber(match[1], {
-		fraction: false,
 		px: false,
 		spacing: false,
 		unit: "%"
@@ -1279,7 +1206,7 @@ var interactivity_exports = /* @__PURE__ */ __exportAll({ resolveCaretColor: () 
 const resolveMinHeight = ({ utility }) => {
 	const match = utility.match(/^min-h-(.+)$/);
 	if (!match) return null;
-	const resolved = resolveNumber(match[1], { fraction: false });
+	const resolved = resolveNumber(match[1]);
 	if (!resolved) return null;
 	return { properties: { "min-height": resolved } };
 };
@@ -1288,8 +1215,8 @@ const resolveMinWidthValue = (utility, config) => {
 	const match = utility.match(/^min-w-(.+)$/);
 	if (!match) return null;
 	const [, value] = match;
-	if (value in config.container) return `var(--container-${value})`;
-	return resolveNumber(value, { fraction: false });
+	if (Object.hasOwn(config.container, value)) return `var(--container-${value})`;
+	return resolveNumber(value);
 };
 const resolveMinWidth = ({ utility, config }) => {
 	const value = resolveMinWidthValue(utility, config);
@@ -1315,19 +1242,19 @@ const resolveMargin = ({ utility }) => {
 	const properties = resolveSidedProperty({
 		utility,
 		sideMap: MARGIN_PROPERTY_MAP,
-		resolveValue: (v) => resolveNumber(v, { fraction: false }),
+		resolveValue: (v) => resolveNumber(v),
 		allowNegative: true
 	});
 	return properties ? { properties } : null;
 };
 const resolveSpace = ({ utility }) => {
-	const match = utility.match(/^(-?)space-(x|y)-(reverse|.+)$/);
+	const match = utility.match(/^(-?)space-(x|y)-(.+)$/);
 	if (!match) return null;
 	const [, negative, axis, value] = match;
 	const reverseVar = getTailwindVariable(`space-${axis}`);
 	if (!reverseVar) return null;
-	if (value === "reverse") return wrapChild("& > :not(:last-child)", { [reverseVar]: "1" });
-	const resolved = resolveNumber(`${negative}${value}`, { fraction: false });
+	if (value === "reverse" && !negative) return wrapChild("& > :not(:last-child)", { [reverseVar]: "1" });
+	const resolved = resolveNumber(`${negative}${value}`);
 	if (!resolved) return null;
 	const [start, end] = MARGIN_PROPERTY_MAP[`m${axis}`];
 	return wrapChild("& > :not(:last-child)", {
@@ -1350,7 +1277,7 @@ const resolvePadding = ({ utility }) => {
 	const properties = resolveSidedProperty({
 		utility,
 		sideMap: PADDING_PROPERTY_MAP,
-		resolveValue: (v) => resolveNumber(v, { fraction: false })
+		resolveValue: (v) => resolveNumber(v)
 	});
 	return properties ? { properties } : null;
 };
@@ -1367,7 +1294,6 @@ const resolveRotateValue = (utility) => {
 	if (!match) return null;
 	const [, negative, value] = match;
 	const resolved = resolveNumber(`${negative}${value}`, {
-		fraction: false,
 		px: false,
 		spacing: false,
 		unit: "deg"
@@ -1398,7 +1324,6 @@ const resolveScale = ({ utility }) => {
 		utility,
 		sideMap: SCALE_PROPERTY_MAP,
 		resolveValue: (v) => resolveNumber(v, {
-			fraction: false,
 			px: false,
 			spacing: false,
 			unit: " / 100"
@@ -1422,7 +1347,6 @@ const resolveSkew = ({ utility }) => {
 		utility,
 		sideMap: SKEW_PROPERTY_MAP,
 		resolveValue: (v) => resolveNumber(v, {
-			fraction: false,
 			px: false,
 			spacing: false,
 			unit: "deg"
@@ -1489,7 +1413,7 @@ const resolveTranslate = ({ utility }) => {
 	const properties = resolveSidedProperty({
 		utility,
 		sideMap: TRANSLATE_PROPERTY_MAP,
-		resolveValue: (v) => resolveNumber(v, { fraction: false }),
+		resolveValue: (v) => resolveNumber(v),
 		allowNegative: true,
 		formatProperty: (prop, value) => prop === "--tw-translate-x" ? `translateX(${value})` : `translateY(${value})`
 	});
@@ -1532,7 +1456,7 @@ const resolveTransitionBehavior = ({ utility }) => {
 	const match = utility.match(/^transition-(.*)$/);
 	if (!match) return null;
 	const [, value] = match;
-	if (value in BEHAVIOR_MAP) return { properties: { "transition-behavior": BEHAVIOR_MAP[value] } };
+	if (Object.hasOwn(BEHAVIOR_MAP, value)) return { properties: { "transition-behavior": BEHAVIOR_MAP[value] } };
 	return null;
 };
 // src/utilities/transitions-animations/transitionDelay.ts
@@ -1540,7 +1464,6 @@ const resolveTransitionDelayValue = (utility) => {
 	const match = utility.match(/^delay-(.*)$/);
 	if (!match) return null;
 	return resolveNumber(match[1], {
-		fraction: false,
 		spacing: false,
 		px: false,
 		unit: "ms"
@@ -1549,10 +1472,7 @@ const resolveTransitionDelayValue = (utility) => {
 const resolveTransitionDelay = ({ utility }) => {
 	const value = resolveTransitionDelayValue(utility);
 	if (!value) return null;
-	return { properties: {
-		"--tw-delay": value,
-		...value === "initial" ? { "transition-delay": value } : {}
-	} };
+	return { properties: { "transition-delay": value } };
 };
 // src/utilities/transitions-animations/transitionDuration.ts
 const resolveTransitionDurationValue = (utility) => {
@@ -1560,7 +1480,6 @@ const resolveTransitionDurationValue = (utility) => {
 	const match = utility.match(/^duration-(.*)$/);
 	if (!match) return null;
 	return resolveNumber(match[1], {
-		fraction: false,
 		spacing: false,
 		px: false,
 		unit: "ms"
@@ -1571,7 +1490,7 @@ const resolveTransitionDuration = ({ utility }) => {
 	if (!value) return null;
 	return { properties: {
 		"--tw-duration": value,
-		...value === "initial" ? { "transition-duration": value } : {}
+		...value === "initial" ? {} : { "transition-duration": value }
 	} };
 };
 // src/utilities/transitions-animations/transitionProperty.ts
@@ -1599,8 +1518,8 @@ const resolveTransitionProperty = ({ utility }) => {
 	if (value === "none") return { properties: { "transition-property": value } };
 	return { properties: {
 		"transition-property": value,
-		"transition-timing-function": "var(--default-transition-timing-function)",
-		"transition-duration": "var(--default-transition-duration)"
+		"transition-timing-function": "var(--tw-ease, var(--default-transition-timing-function))",
+		"transition-duration": "var(--tw-duration, var(--default-transition-duration))"
 	} };
 };
 // src/utilities/transitions-animations/transitionTimingFunction.ts
@@ -1620,7 +1539,7 @@ const resolveTransitionTimingFunction = ({ utility, config }) => {
 	if (!value) return null;
 	return { properties: {
 		"--tw-ease": value,
-		"transition-timing-function": value
+		...value === "initial" ? {} : { "transition-timing-function": value }
 	} };
 };
 // src/utilities/transitions-animations/index.ts
@@ -1648,7 +1567,8 @@ const resolveFontFamilyValue = (utility, config) => {
 		value: match[1],
 		tokenMap: config.font,
 		formatVar: (v) => `var(--font-${v})`,
-		extra: "family-name"
+		extra: "family-name",
+		validator: (v) => !/^\d+$/.test(v)
 	});
 };
 const resolveFontFamily = ({ utility, config }) => {
@@ -1679,10 +1599,7 @@ const resolveFontSizeValue = (utility, config) => {
 		extra: "length"
 	});
 	if (!resolved) return null;
-	return [resolved, explicitLh ? resolveNumber(explicitLh, {
-		px: false,
-		fraction: false
-	}) : value in config.text && config.text[value]["line-height"] ? `var(--tw-leading, var(--text-${value}--line-height))` : null];
+	return [resolved, explicitLh ? resolveNumber(explicitLh, { px: false }) : Object.hasOwn(config.text, value) && config.text[value]["line-height"] ? `var(--tw-leading, var(--text-${value}--line-height))` : null];
 };
 const resolveFontSize = ({ utility, config }) => {
 	const value = resolveFontSizeValue(utility, config);
@@ -1736,8 +1653,8 @@ const VARIANT_NUMERIC_MAP = {
 	"stacked-fractions": "stacked-fractions"
 };
 const resolveFontVariantNumericValue = (utility) => {
+	if (!Object.hasOwn(VARIANT_NUMERIC_MAP, utility)) return null;
 	const value = VARIANT_NUMERIC_MAP[utility];
-	if (!value) return null;
 	const variable = getTailwindVariable(utility);
 	if (variable) return ["var(--tw-ordinal,) var(--tw-slashed-zero,) var(--tw-numeric-figure,) var(--tw-numeric-spacing,) var(--tw-numeric-fraction,)", variable];
 	return [value, null];
@@ -1770,13 +1687,15 @@ const resolveFontWeight = ({ utility, config }) => {
 };
 // src/utilities/typography/letterSpacing.ts
 const resolveLetterSpacingValue = (utility, config) => {
-	const match = utility.match(/^tracking-(.*)$/);
+	const match = utility.match(/^(-?)tracking-(.*)$/);
 	if (!match) return null;
-	return resolveToken({
-		value: match[1],
+	const [, negative, value] = match;
+	const resolved = resolveToken({
+		value,
 		tokenMap: config.tracking,
 		formatVar: (v) => `var(--tracking-${v})`
 	});
+	return resolved && negative ? `calc(${resolved} * -1)` : resolved;
 };
 const resolveLetterSpacing = ({ utility, config }) => {
 	const value = resolveLetterSpacingValue(utility, config);
@@ -1789,8 +1708,8 @@ const resolveLineHeightValue = (utility, config) => {
 	const match = utility.match(/^leading-(.*)$/);
 	if (!match) return null;
 	const [, value] = match;
-	if (value in config.leading) return `var(--leading-${value})`;
-	return resolveNumber(value, { fraction: false });
+	if (Object.hasOwn(config.leading, value)) return `var(--leading-${value})`;
+	return resolveNumber(value);
 };
 const resolveLineHeight = ({ utility, config }) => {
 	const value = resolveLineHeightValue(utility, config);
@@ -1816,7 +1735,7 @@ const DECORATION_LINE_MAP = {
 	overline: "overline"
 };
 const resolveTextDecorationLine = ({ utility }) => {
-	if (utility in DECORATION_LINE_MAP) return { properties: { "text-decoration-line": DECORATION_LINE_MAP[utility] } };
+	if (Object.hasOwn(DECORATION_LINE_MAP, utility)) return { properties: { "text-decoration-line": DECORATION_LINE_MAP[utility] } };
 	return null;
 };
 // src/utilities/typography/textDecorationStyle.ts
@@ -1842,7 +1761,7 @@ const TRANSFORM_MAP = {
 	capitalize: "capitalize"
 };
 const resolveTextTransform = ({ utility }) => {
-	if (utility in TRANSFORM_MAP) return { properties: { "text-transform": TRANSFORM_MAP[utility] } };
+	if (Object.hasOwn(TRANSFORM_MAP, utility)) return { properties: { "text-transform": TRANSFORM_MAP[utility] } };
 	return null;
 };
 // src/utilities/typography/index.ts
@@ -1961,8 +1880,7 @@ const compileClass = (cls, config) => {
 };
 const compileCSS = (cls, config) => {
 	const rule = compileClass(cls, config);
-	if (!rule) return "";
-	return serializeRule(rule);
+	return rule ? serializeRule(rule) : "";
 };
 const compile = (classes, config) => Object.fromEntries(classes.map((cls) => [cls, compileCSS(cls, config)]).filter(([, css]) => css));
 // src/config/defaults.ts
@@ -2450,100 +2368,79 @@ const defaults = {
 const VAR_DECL_RE = /(--[\w-]+)\s*:\s*([^;]+);/g;
 const KEYFRAMES_RE = /@keyframes\s+([\w-]+)\s*\{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}/g;
 const KEYFRAME_STEP_RE = /([^{}]+)\{([^{}]*)\}/g;
-const getThemeBlocks = (css) => {
-	const blocks = [];
-	const re = /@theme\s*\{/g;
-	let match;
-	while (true) {
-		match = re.exec(css);
-		if (!match) break;
-		const start = match.index + match[0].length;
-		let depth = 1;
-		let i = start;
-		while (i < css.length && depth > 0) {
-			if (css[i] === "{") depth++;
-			if (css[i] === "}") depth--;
-			i++;
-		}
-		blocks.push(css.slice(start, i - 1));
-		re.lastIndex = i;
+const APPLY_TOKEN_RE = /\}|@apply\s+([^;]+);|@[\w-]+[^{;]*([{;])|([^{}\s][^{}]*)\{/g;
+const findBlockEnd = (css, start) => {
+	const openBraces = ["{"];
+	for (const { 0: brace, index } of css.slice(start).matchAll(/[{}]/g)) {
+		if (brace === "{") openBraces.push(brace);
+		else openBraces.pop();
+		if (openBraces.length === 0) return start + index + 1;
 	}
-	return blocks;
+	return css.length;
+};
+const getThemeBlocks = (css) => {
+	const match = /@theme\s*\{/.exec(css);
+	if (!match) return [];
+	const start = match.index + match[0].length;
+	const end = findBlockEnd(css, start);
+	return [css.slice(start, end - 1), ...getThemeBlocks(css.slice(end))];
 };
 const extractThemeVariables = (css) => getThemeBlocks(css).flatMap((body) => [...body.matchAll(VAR_DECL_RE)].map(([, name, value]) => ({
 	name,
 	value: value.trim()
 })));
-const extractKeyframes = (css) => Object.fromEntries(getThemeBlocks(css).flatMap((body) => [...body.matchAll(KEYFRAMES_RE)].map(([, name, stepsBody]) => [name, [...stepsBody.matchAll(KEYFRAME_STEP_RE)].map(([, selector, decls]) => ({
+const parseDeclaration = (declaration) => {
+	const [property, ...value] = declaration.split(":");
+	return {
+		property: property.trim(),
+		value: value.join(":").trim()
+	};
+};
+const parseKeyframeSteps = (body) => [...body.matchAll(KEYFRAME_STEP_RE)].map(([, selector, declarations]) => ({
 	selector: selector.trim(),
-	declarations: decls.trim().split(";").filter(Boolean).map((d) => {
-		const [prop, ...rest] = d.split(":");
-		return {
-			property: prop.trim(),
-			value: rest.join(":").trim()
-		};
-	})
-}))])));
+	declarations: declarations.trim().split(";").filter(Boolean).map(parseDeclaration)
+}));
+const extractKeyframes = (css) => Object.fromEntries(getThemeBlocks(css).flatMap((body) => [...body.matchAll(KEYFRAMES_RE)].map(([, name, steps]) => [name, parseKeyframeSteps(steps)])));
 const stripComments = (css) => css.replace(/\/\*[\s\S]*?\*\//g, "");
 const normalizeChildKey = (raw) => {
-	const trimmed = raw.trim();
-	if (trimmed.startsWith("&")) return trimmed;
-	if (trimmed.startsWith(">") || trimmed.startsWith("+") || trimmed.startsWith("~")) return `& ${trimmed}`;
-	if (trimmed.startsWith(":")) return `&${trimmed}`;
-	return trimmed;
+	const selector = raw.trim();
+	if (/^[>+~]/.test(selector)) return `& ${selector}`;
+	if (selector.startsWith(":")) return `&${selector}`;
+	return selector;
 };
 const extractApplyRules = (rawCss) => {
 	const css = stripComments(rawCss);
-	let i = 0;
-	const parseBlock = (node, isRoot) => {
-		while (i < css.length) {
-			while (i < css.length && /\s/.test(css[i])) i++;
-			if (css[i] === "}") {
-				i++;
-				return;
-			}
-			if (i >= css.length) return;
-			const rest = css.slice(i);
-			const applyMatch = rest.match(/^@apply\s+([^;]+);/);
-			if (applyMatch) {
-				node.classes.push(...applyMatch[1].trim().split(/\s+/));
-				i += applyMatch[0].length;
-				continue;
-			}
-			const atRuleMatch = rest.match(/^@[\w-]+[^{;]*[{;]/);
-			if (atRuleMatch && !applyMatch) {
-				if (atRuleMatch[0].endsWith("{")) {
-					i += atRuleMatch[0].length;
-					let depth = 1;
-					while (i < css.length && depth > 0) {
-						if (css[i] === "{") depth++;
-						if (css[i] === "}") depth--;
-						i++;
-					}
-				} else i += atRuleMatch[0].length;
-				continue;
-			}
-			const selectorMatch = rest.match(/^([^{}]+)\{/);
-			if (selectorMatch) {
-				const rawSelector = selectorMatch[1].trim();
-				i += selectorMatch[0].length;
-				const key = isRoot ? rawSelector.replace(/^\./, "") : normalizeChildKey(rawSelector);
-				const child = node.children[key] ?? {
-					classes: [],
-					children: {}
-				};
-				node.children[key] = child;
-				parseBlock(child, false);
-				continue;
-			}
-			i++;
-		}
-	};
+	const tokenRe = new RegExp(APPLY_TOKEN_RE);
 	const root = {
 		classes: [],
 		children: {}
 	};
-	parseBlock(root, true);
+	const stack = [root];
+	while (stack.length > 0) {
+		const match = tokenRe.exec(css);
+		if (!match) break;
+		const [token, classes, atRuleEnd, selector] = match;
+		const node = stack[stack.length - 1];
+		if (token === "}") {
+			stack.pop();
+			continue;
+		}
+		if (classes) {
+			node.classes.push(...classes.trim().split(/\s+/));
+			continue;
+		}
+		if (atRuleEnd === "{") {
+			tokenRe.lastIndex = findBlockEnd(css, tokenRe.lastIndex);
+			continue;
+		}
+		if (!selector) continue;
+		const key = node === root ? selector.trim() : normalizeChildKey(selector);
+		node.children[key] ??= {
+			classes: [],
+			children: {}
+		};
+		stack.push(node.children[key]);
+	}
 	return root.children;
 };
 // src/css/classify.ts
@@ -2551,8 +2448,13 @@ const namespaces = Object.keys(defaults).sort((a, b) => b.length - a.length);
 const classifyVariable = (name) => {
 	const stripped = name.slice(2);
 	for (const namespace of namespaces) {
-		if (typeof defaults[namespace] !== "object") continue;
-		if (stripped === namespace) continue;
+		if (typeof defaults[namespace] === "string") {
+			if (stripped !== namespace) continue;
+			return {
+				key: namespace,
+				kind: "scalar"
+			};
+		}
 		if (!stripped.startsWith(`${namespace}-`)) continue;
 		const rest = stripped.slice(namespace.length + 1);
 		const compoundMatch = rest.match(/^(.+)--(.+)$/);
@@ -2591,9 +2493,16 @@ const applyClassified = (config, classified, value) => {
 		case "scalar":
 			config[classified.key] = value;
 			return;
-		case "record":
-			config[classified.key][classified.token] = value;
+		case "record": {
+			const bucket = config[classified.key];
+			const existing = bucket[classified.token];
+			if (isCompoundValue(existing)) {
+				existing.value = value;
+				return;
+			}
+			bucket[classified.token] = value;
 			return;
+		}
 		case "modifier": {
 			const entry = ensureCompoundEntry(config, classified.key, classified.token);
 			entry[classified.modifier] = value;
@@ -2638,18 +2547,12 @@ const compileApplyNode = (selector, node, config) => {
 		children: [...inheritedChildren, ...nestedChildren]
 	};
 };
-const generateApply = (config) => Object.entries(config.extra.apply).map(([selector, node]) => serializeRule(compileApplyNode(`.${selector}`, node, config))).join("\n");
+const generateApply = (config) => Object.entries(config.extra.apply).map(([selector, node]) => serializeRule(compileApplyNode(selector, node, config))).join("\n");
 // src/theme/keyframes.ts
-const generateKeyframes = (config) => {
-	const keyframes = [];
-	for (const [name, steps] of Object.entries(config.extra.keyframes)) {
-		const body = steps.map(({ selector, declarations }) => {
-			return `  ${selector} {\n${declarations.map(({ property, value }) => `    ${property}: ${value};`).join("\n")}\n  }`;
-		}).join("\n");
-		keyframes.push(`@keyframes ${name} {\n${body}\n}`);
-	}
-	return keyframes.join("\n");
+const serializeStep = ({ selector, declarations }) => {
+	return `  ${selector} {\n${declarations.map(({ property, value }) => `    ${property}: ${value};`).join("\n")}\n  }`;
 };
+const generateKeyframes = (config) => Object.entries(config.extra.keyframes).map(([name, steps]) => `@keyframes ${name} {\n${steps.map(serializeStep).join("\n")}\n}`).join("\n");
 // src/theme/defaults.ts
 const defaultVariables = {
 	"transition-duration": "150ms",
@@ -2732,23 +2635,19 @@ const defaultThemeVariables = {
 	"text-shadow-alpha": "100%"
 };
 // src/theme/variables.ts
+const serializeToken = (name, token) => {
+	if (!isCompoundValue(token)) return [`--${name}: ${token};`];
+	const { value, ...modifiers } = token;
+	return [...value === void 0 ? [] : [`--${name}: ${value};`], ...Object.entries(modifiers).map(([modifier, val]) => `--${name}--${modifier}: ${val};`)];
+};
 const generateVariables = (config) => {
-	const variables = [];
-	for (const key in config) {
-		if (key === "extra") continue;
-		if (key === "spacing") {
-			variables.push(`--spacing: ${config[key]};`);
-			continue;
-		}
-		const values = config[key];
-		for (const [name, value] of Object.entries(values)) if (isCompoundValue(value)) {
-			const { value: baseValue, ...modifiers } = value;
-			variables.push(`--${key}-${name}: ${baseValue};`);
-			for (const [modifier, val] of Object.entries(modifiers)) variables.push(`--${key}-${name}--${modifier}: ${val};`);
-		} else variables.push(`--${key}-${name}: ${value};`);
-	}
-	for (const [name, value] of Object.entries(defaultVariables)) variables.push(`--default-${name}: ${value};`);
-	return variables;
+	const variables = Object.entries(config).flatMap(([key, values]) => {
+		if (key === "extra") return [];
+		if (typeof values === "string") return [`--${key}: ${values};`];
+		return Object.entries(values).flatMap(([name, token]) => serializeToken(`${key}-${name}`, token));
+	});
+	const defaults = Object.entries(defaultVariables).map(([name, value]) => `--default-${name}: ${value};`);
+	return [...variables, ...defaults];
 };
 // src/theme/root.ts
 const generateRoot = (config) => {
@@ -2756,53 +2655,61 @@ const generateRoot = (config) => {
 };
 // src/cache/queue.ts
 const queue = /* @__PURE__ */ new Set();
-let writing = false;
+const state = { writing: false };
 const enqueue = (classes) => {
 	for (const cls of classes) queue.add(cls);
 };
+const hasQueued = () => queue.size > 0;
 const drainQueue = () => {
 	const drained = [...queue];
 	queue.clear();
 	return drained;
 };
-const isWriting = () => writing;
+const isWriting = () => state.writing;
 const setWriting = (value) => {
-	writing = value;
+	state.writing = value;
 };
 // src/cache/read.ts
 const readCache = (path, options) => {
 	const raw = options.readFile(path);
-	return raw ? JSON.parse(raw) : {};
+	if (!raw) return {};
+	try {
+		return JSON.parse(raw);
+	} catch {
+		return {};
+	}
 };
 // src/cache/update.ts
+const builtExtendCss = /* @__PURE__ */ new Map();
+const generateCss = (cache, config) => [
+	generateRoot(config),
+	generateKeyframes(config),
+	generateApply(config),
+	...Object.values(cache)
+].join("\n");
 const updateCache = async (classes, options) => {
 	enqueue(classes);
 	if (isWriting()) return;
-	setWriting(true);
 	const jsonPath = options.jsonPath ?? "utilities.json";
 	const cssPath = options.cssPath ?? "utilities.css";
-	const extendCss = options.extendPath ? options.readFile(options.extendPath) : null;
-	const config = extendCss ? resolveConfig(extendCss) : defaults;
+	const readExtendCss = () => options.extendPath ? options.readFile(options.extendPath) : null;
+	const isStale = (extendCss) => builtExtendCss.get(cssPath) !== extendCss;
+	setWriting(true);
 	try {
-		let pending = drainQueue();
-		while (pending.length > 0) {
+		while (hasQueued() || isStale(readExtendCss())) {
+			const pending = drainQueue();
+			const extendCss = readExtendCss();
+			const stale = isStale(extendCss);
 			const cache = readCache(jsonPath, options);
-			const newClasses = pending.filter((cls) => !(cls in cache));
-			if (newClasses.length > 0) {
-				const generated = compile(newClasses, config);
-				for (const cls of newClasses) if (!(cls in generated)) generated[cls] = "";
-				Object.assign(cache, generated);
-				const css = [
-					generateRoot(config),
-					generateKeyframes(config),
-					generateApply(config),
-					...Object.values(cache)
-				].join("\n");
-				await options.writeFile(jsonPath, JSON.stringify(cache, null, 2));
-				await options.writeFile(cssPath, css);
-				options.onCacheUpdate?.(cache, config);
-			}
-			pending = drainQueue();
+			const toCompile = stale ? [...Object.keys(cache), ...pending] : pending.filter((cls) => !(cls in cache));
+			if (toCompile.length === 0 && !stale) continue;
+			const config = extendCss ? resolveConfig(extendCss) : defaults;
+			for (const cls of toCompile) cache[cls] = "";
+			Object.assign(cache, compile(toCompile, config));
+			await options.writeFile(cssPath, generateCss(cache, config));
+			await options.writeFile(jsonPath, JSON.stringify(cache, null, 2));
+			builtExtendCss.set(cssPath, extendCss);
+			options.onCacheUpdate?.(cache, config);
 		}
 	} finally {
 		setWriting(false);
