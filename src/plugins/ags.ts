@@ -1,9 +1,8 @@
-import type { Object as GObject } from "ags/gobject";
-import type { Gtk } from "ags/gtk4";
-
 import type { Plugin } from "../types/plugin";
 import { createPlugin } from "./base";
 import Gio from "gi://Gio";
+import type GObject from "gi://GObject?version=2.0";
+import type Gtk from "gi://Gtk?version=4.0";
 
 const readFile = (path: string): string | null => {
   try {
@@ -82,6 +81,7 @@ export const agsPlugin = (options?: Plugin["options"]): Plugin => {
     ...plugin,
     scan: (root: Gtk.Widget) => plugin.run(scanWidget(root)),
     unscan: unscanWidget,
-    cleanupWidget: (widget: GObject) => unscanWidget(widget as Gtk.Widget),
+    cleanupWidget: (widget: GObject.Object) =>
+      unscanWidget(widget as Gtk.Widget),
   };
 };

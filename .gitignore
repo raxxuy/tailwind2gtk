@@ -7,3 +7,4 @@ package-lock.json
 output.css
 tailwind.test
 .DS_STORE
+dist/

@@ -1,10 +1,9 @@
-import type { Object as GObject } from "ags/gobject";
-import type { Gtk } from "ags/gtk4";
-
 import type { CacheOptions } from "./config";
+import type GObject from "gi://GObject?version=2.0";
+import type Gtk from "gi://Gtk?version=4.0";
 
 export interface Plugin {
-  cleanupWidget?: (widget: GObject) => void;
+  cleanupWidget?: (widget: GObject.Object) => void;
   name: string;
   options?: Omit<CacheOptions, "readFile" | "writeFile">;
   readFile: (path: string) => string | null;

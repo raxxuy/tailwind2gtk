@@ -1,0 +1,36 @@
+name: Publish dist branch
+on:
+  push:
+    branches: [develop]
+concurrency:
+  group: dist
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+      - name: Install
+        run: bun install --frozen-lockfile
+      - name: Build
+        run: bun run build
+      # Append, never force-push: consumers' lockfiles pin commits on this branch.
+      - name: Publish
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin +refs/heads/dist:refs/remotes/origin/dist || true
+          parent=$(git rev-parse -q --verify refs/remotes/origin/dist || true)
+          git rm -rq --cached .
+          git add -f dist package.json README.md LICENSE
+          tree=$(git write-tree)
+          if [ -n "$parent" ] && [ "$tree" = "$(git rev-parse "$parent^{tree}")" ]; then
+            echo "dist unchanged"
+            exit 0
+          fi
+          commit=$(git commit-tree "$tree" ${parent:+-p "$parent"} -m "build: $GITHUB_SHA")
+          git push origin "$commit:refs/heads/dist"
