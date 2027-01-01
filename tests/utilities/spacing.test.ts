@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { defaults } from "../../src/config/defaults";
+import { generateRoot } from "../../src/theme/root";
 import { declarations } from "../declarations";
 
 describe("padding", () => {
@@ -99,6 +101,46 @@ describe("space", () => {
     "space-z-2",
     "space-x--2",
     "-space-x-reverse",
+  ])("ignores %s", (cls) => {
+    expect(declarations(cls)).toBe("");
+  });
+});
+
+describe("border-spacing", () => {
+  const both = (value: string) =>
+    `--tw-border-spacing-x: ${value}; --tw-border-spacing-y: ${value}; border-spacing: var(--tw-border-spacing-x) var(--tw-border-spacing-y);`;
+
+  it.each([
+    ["border-spacing-2", both("calc(var(--spacing) * 2)")],
+    ["border-spacing-px", both("1px")],
+    ["border-spacing-[3px]", both("3px")],
+    ["border-spacing-(--gap)", both("var(--gap)")],
+    [
+      "border-spacing-x-2",
+      "--tw-border-spacing-x: calc(var(--spacing) * 2); border-spacing: var(--tw-border-spacing-x) var(--tw-border-spacing-y);",
+    ],
+    [
+      "border-spacing-y-px",
+      "--tw-border-spacing-y: 1px; border-spacing: var(--tw-border-spacing-x) var(--tw-border-spacing-y);",
+    ],
+  ])("%s", (cls, css) => {
+    expect(declarations(cls)).toBe(css);
+  });
+
+  it("defaults the other axis to 0", () => {
+    const root = generateRoot(defaults);
+
+    expect(root).toContain("--tw-border-spacing-x: 0;");
+    expect(root).toContain("--tw-border-spacing-y: 0;");
+  });
+
+  it.each([
+    "border-spacing",
+    "border-spacing-",
+    "border-spacing-x",
+    "border-spacing-nope",
+    "border-spacing-z-2",
+    "-border-spacing-2",
   ])("ignores %s", (cls) => {
     expect(declarations(cls)).toBe("");
   });
