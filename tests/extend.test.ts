@@ -41,6 +41,53 @@ describe("@theme variables", () => {
     expect(result).not.toContain("--spacing: 0.25rem;");
   });
 
+  describe("named spacing", () => {
+    const config = resolveConfig(
+      "@theme { --spacing-big: 40px; --spacing-4: 99px; --spacing-1_5: 7px; --spacing-px: 8px; --spacing-md: 9px; --spacing-tight: 5px; }",
+    );
+
+    it("is written next to the scale", () => {
+      const result = generateVariables(config);
+
+      expect(result).toContain("--spacing: 0.25rem;");
+      expect(result).toContain("--spacing-big: 40px;");
+    });
+
+    it.each([
+      ["p-big", "padding: var(--spacing-big);"],
+      ["-m-big", "margin: calc(var(--spacing-big) * -1);"],
+      ["min-h-big", "min-height: var(--spacing-big);"],
+      ["min-w-big", "min-width: var(--spacing-big);"],
+      ["leading-big", "line-height: var(--spacing-big);"],
+      ["translate-x-big", "--tw-translate-x: translateX(var(--spacing-big));"],
+      ["border-spacing-x-big", "--tw-border-spacing-x: var(--spacing-big);"],
+      [
+        "space-x-big",
+        "margin-left: calc(var(--spacing-big) * var(--tw-space-x-reverse));",
+      ],
+      ["p-4", "padding: var(--spacing-4);"],
+      ["p-1.5", "padding: var(--spacing-1_5);"],
+      ["p-px", "padding: var(--spacing-px);"],
+      ["p-2", "padding: calc(var(--spacing) * 2);"],
+      ["min-w-md", "min-width: var(--spacing-md);"],
+      ["min-w-lg", "min-width: var(--container-lg);"],
+      ["leading-tight", "line-height: var(--leading-tight);"],
+    ])("%s", (cls, css) => {
+      expect(oneLine(compile([cls], config)[cls])).toContain(css);
+    });
+
+    it.each(["border-big", "blur-big", "opacity-big", "p-huge", "-p-big"])(
+      "ignores %s",
+      (cls) => {
+        expect(compile([cls], config)).toEqual({});
+      },
+    );
+
+    it("does not exist without the theme variable", () => {
+      expect(compile(["p-big"], defaults)).toEqual({});
+    });
+  });
+
   it("keeps the default line height when a text size is overridden", () => {
     const result = variables("@theme { --text-sm: 2rem; }");
 

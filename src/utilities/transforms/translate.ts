@@ -10,6 +10,7 @@ const TRANSLATE_PROPERTY_MAP = {
 
 export const resolveTranslate = ({
   utility,
+  config,
 }: UtilityResolverProps): StyleRule | null => {
   if (utility === "translate-none") {
     return {
@@ -25,7 +26,7 @@ export const resolveTranslate = ({
   const properties = resolveSidedProperty({
     utility,
     sideMap: TRANSLATE_PROPERTY_MAP,
-    resolveValue: (v) => resolveNumber(v),
+    resolveValue: (v) => resolveNumber(v, { tokens: config.extra.spacing }),
     allowNegative: true,
     formatProperty: (prop, value) =>
       prop === "--tw-translate-x"

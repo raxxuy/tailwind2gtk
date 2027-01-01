@@ -14,11 +14,12 @@ const PADDING_PROPERTY_MAP: Record<string, string[]> = {
 
 export const resolvePadding = ({
   utility,
+  config,
 }: UtilityResolverProps): StyleRule | null => {
   const properties = resolveSidedProperty({
     utility,
     sideMap: PADDING_PROPERTY_MAP,
-    resolveValue: (v) => resolveNumber(v),
+    resolveValue: (v) => resolveNumber(v, { tokens: config.extra.spacing }),
   });
   return properties ? { properties } : null;
 };

@@ -19,7 +19,7 @@ export type RecordKey = Exclude<
   ModifierKey
 >;
 
-export type ModifierKey = ContainsCompoundValue<ResolvedConfig>;
+export type ModifierKey = ContainsCompoundValue<Omit<ResolvedConfig, "extra">>;
 
 export type ClassifiedVariable =
   | {

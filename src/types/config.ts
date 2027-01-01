@@ -15,6 +15,7 @@ export interface ResolvedConfig {
   extra: {
     apply: Record<string, ApplyRule>;
     keyframes: Record<string, KeyframeStep[]>;
+    spacing: Record<string, string>;
   };
   font: Record<string, string | CompoundValue>;
   "font-weight": Record<string, string>;

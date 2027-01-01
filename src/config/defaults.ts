@@ -452,6 +452,7 @@ export const defaults: ResolvedConfig = {
   },
   extra: {
     apply: {},
+    spacing: {},
     keyframes: {
       spin: [
         {

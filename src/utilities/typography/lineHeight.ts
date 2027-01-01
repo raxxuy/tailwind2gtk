@@ -18,7 +18,7 @@ const resolveLineHeightValue = (
 
   if (Object.hasOwn(config.leading, value)) return `var(--leading-${value})`;
 
-  return resolveNumber(value);
+  return resolveNumber(value, { tokens: config.extra.spacing });
 };
 
 export const resolveLineHeight = ({

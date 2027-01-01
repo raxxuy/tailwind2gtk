@@ -16,11 +16,12 @@ const MARGIN_PROPERTY_MAP: Record<string, string[]> = {
 
 export const resolveMargin = ({
   utility,
+  config,
 }: UtilityResolverProps): StyleRule | null => {
   const properties = resolveSidedProperty({
     utility,
     sideMap: MARGIN_PROPERTY_MAP,
-    resolveValue: (v) => resolveNumber(v),
+    resolveValue: (v) => resolveNumber(v, { tokens: config.extra.spacing }),
     allowNegative: true,
   });
   return properties ? { properties } : null;
@@ -28,6 +29,7 @@ export const resolveMargin = ({
 
 export const resolveSpace = ({
   utility,
+  config,
 }: UtilityResolverProps): StyleRule | null => {
   const match = utility.match(/^(-?)space-(x|y)-(.+)$/);
   if (!match) return null;
@@ -41,7 +43,9 @@ export const resolveSpace = ({
     return wrapChild("& > :not(:last-child)", { [reverseVar]: "1" });
   }
 
-  const resolved = resolveNumber(`${negative}${value}`);
+  const resolved = resolveNumber(`${negative}${value}`, {
+    tokens: config.extra.spacing,
+  });
   if (!resolved) return null;
 
   const [start, end] = MARGIN_PROPERTY_MAP[`m${axis}`];

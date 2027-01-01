@@ -11,11 +11,14 @@ const resolveMinWidthValue = (
 
   const [, value] = match;
 
+  const resolved = resolveNumber(value, { tokens: config.extra.spacing });
+  if (resolved) return resolved;
+
   if (Object.hasOwn(config.container, value)) {
     return `var(--container-${value})`;
   }
 
-  return resolveNumber(value);
+  return null;
 };
 
 export const resolveMinWidth = ({

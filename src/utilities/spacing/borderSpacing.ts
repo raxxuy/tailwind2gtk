@@ -10,11 +10,12 @@ const BORDER_SPACING_PROPERTY_MAP: Record<string, string[]> = {
 
 export const resolveBorderSpacing = ({
   utility,
+  config,
 }: UtilityResolverProps): StyleRule | null => {
   const properties = resolveSidedProperty({
     utility,
     sideMap: BORDER_SPACING_PROPERTY_MAP,
-    resolveValue: (v) => resolveNumber(v),
+    resolveValue: (v) => resolveNumber(v, { tokens: config.extra.spacing }),
   });
 
   return properties

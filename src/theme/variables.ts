@@ -29,9 +29,13 @@ export const generateVariables = (config: ResolvedConfig): string[] => {
     ).flatMap(([name, token]) => serializeToken(`${key}-${name}`, token));
   });
 
+  const spacing = Object.entries(config.extra.spacing).map(
+    ([name, value]) => `--spacing-${name}: ${value};`,
+  );
+
   const defaults = Object.entries(defaultVariables).map(
     ([name, value]) => `--default-${name}: ${value};`,
   );
 
-  return [...variables, ...defaults];
+  return [...variables, ...spacing, ...defaults];
 };

@@ -23,5 +23,11 @@ export const resolveConfig = (css: string): ResolvedConfig => {
     ...keyframes,
   };
 
+  merged.extra.spacing = Object.fromEntries(
+    vars
+      .filter(({ name }) => name.startsWith("--spacing-"))
+      .map(({ name, value }) => [name.slice("--spacing-".length), value]),
+  );
+
   return merged;
 };
