@@ -407,8 +407,10 @@ const TW_VARIABLES = {
 const getTailwindVariable = (key) => Object.hasOwn(TW_VARIABLES, key) ? `--tw-${TW_VARIABLES[key]}` : null;
 // src/resolvers/number.ts
 const NUMBER_RE = /^\d*\.?\d+$/;
-const resolveNumber = (value, { extra, px = true, spacing = true, unit = "" } = {}) => {
+const resolveNumber = (value, { extra, px = true, spacing = true, tokens = {}, unit = "" } = {}) => {
 	const { negative, raw, sign } = splitSign(value);
+	const token = raw.replace(".", "_");
+	if (Object.hasOwn(tokens, token)) return negative ? `calc(var(--spacing-${token}) * -1)` : `var(--spacing-${token})`;
 	if (px && raw === "px") return `${sign}1px`;
 	const arbitrary = parseArbitrary(raw);
 	if (arbitrary) return negative ? `calc(${arbitrary} * -1)` : arbitrary;
@@ -1203,10 +1205,10 @@ const resolveCaretColor = ({ utility, config }) => {
 // src/utilities/interactivity/index.ts
 var interactivity_exports = /* @__PURE__ */ __exportAll({ resolveCaretColor: () => resolveCaretColor });
 // src/utilities/sizing/minHeight.ts
-const resolveMinHeight = ({ utility }) => {
+const resolveMinHeight = ({ utility, config }) => {
 	const match = utility.match(/^min-h-(.+)$/);
 	if (!match) return null;
-	const resolved = resolveNumber(match[1]);
+	const resolved = resolveNumber(match[1], { tokens: config.extra.spacing });
 	if (!resolved) return null;
 	return { properties: { "min-height": resolved } };
 };
@@ -1215,8 +1217,10 @@ const resolveMinWidthValue = (utility, config) => {
 	const match = utility.match(/^min-w-(.+)$/);
 	if (!match) return null;
 	const [, value] = match;
+	const resolved = resolveNumber(value, { tokens: config.extra.spacing });
+	if (resolved) return resolved;
 	if (Object.hasOwn(config.container, value)) return `var(--container-${value})`;
-	return resolveNumber(value);
+	return null;
 };
 const resolveMinWidth = ({ utility, config }) => {
 	const value = resolveMinWidthValue(utility, config);
@@ -1228,6 +1232,23 @@ var sizing_exports = /* @__PURE__ */ __exportAll({
 	resolveMinHeight: () => resolveMinHeight,
 	resolveMinWidth: () => resolveMinWidth
 });
+// src/utilities/spacing/borderSpacing.ts
+const BORDER_SPACING_PROPERTY_MAP = {
+	"border-spacing": ["--tw-border-spacing-x", "--tw-border-spacing-y"],
+	"border-spacing-x": ["--tw-border-spacing-x"],
+	"border-spacing-y": ["--tw-border-spacing-y"]
+};
+const resolveBorderSpacing = ({ utility, config }) => {
+	const properties = resolveSidedProperty({
+		utility,
+		sideMap: BORDER_SPACING_PROPERTY_MAP,
+		resolveValue: (v) => resolveNumber(v, { tokens: config.extra.spacing })
+	});
+	return properties ? { properties: {
+		...properties,
+		"border-spacing": "var(--tw-border-spacing-x) var(--tw-border-spacing-y)"
+	} } : null;
+};
 // src/utilities/spacing/margin.ts
 const MARGIN_PROPERTY_MAP = {
 	m: ["margin"],
@@ -1238,23 +1259,23 @@ const MARGIN_PROPERTY_MAP = {
 	mb: ["margin-bottom"],
 	ml: ["margin-left"]
 };
-const resolveMargin = ({ utility }) => {
+const resolveMargin = ({ utility, config }) => {
 	const properties = resolveSidedProperty({
 		utility,
 		sideMap: MARGIN_PROPERTY_MAP,
-		resolveValue: (v) => resolveNumber(v),
+		resolveValue: (v) => resolveNumber(v, { tokens: config.extra.spacing }),
 		allowNegative: true
 	});
 	return properties ? { properties } : null;
 };
-const resolveSpace = ({ utility }) => {
+const resolveSpace = ({ utility, config }) => {
 	const match = utility.match(/^(-?)space-(x|y)-(.+)$/);
 	if (!match) return null;
 	const [, negative, axis, value] = match;
 	const reverseVar = getTailwindVariable(`space-${axis}`);
 	if (!reverseVar) return null;
 	if (value === "reverse" && !negative) return wrapChild("& > :not(:last-child)", { [reverseVar]: "1" });
-	const resolved = resolveNumber(`${negative}${value}`);
+	const resolved = resolveNumber(`${negative}${value}`, { tokens: config.extra.spacing });
 	if (!resolved) return null;
 	const [start, end] = MARGIN_PROPERTY_MAP[`m${axis}`];
 	return wrapChild("& > :not(:last-child)", {
@@ -1273,16 +1294,17 @@ const PADDING_PROPERTY_MAP = {
 	pb: ["padding-bottom"],
 	pl: ["padding-left"]
 };
-const resolvePadding = ({ utility }) => {
+const resolvePadding = ({ utility, config }) => {
 	const properties = resolveSidedProperty({
 		utility,
 		sideMap: PADDING_PROPERTY_MAP,
-		resolveValue: (v) => resolveNumber(v)
+		resolveValue: (v) => resolveNumber(v, { tokens: config.extra.spacing })
 	});
 	return properties ? { properties } : null;
 };
 // src/utilities/spacing/index.ts
 var spacing_exports = /* @__PURE__ */ __exportAll({
+	resolveBorderSpacing: () => resolveBorderSpacing,
 	resolveMargin: () => resolveMargin,
 	resolvePadding: () => resolvePadding,
 	resolveSpace: () => resolveSpace
@@ -1404,7 +1426,7 @@ const TRANSLATE_PROPERTY_MAP = {
 	"translate-x": ["--tw-translate-x"],
 	"translate-y": ["--tw-translate-y"]
 };
-const resolveTranslate = ({ utility }) => {
+const resolveTranslate = ({ utility, config }) => {
 	if (utility === "translate-none") return { properties: {
 		"--tw-translate-x": "",
 		"--tw-translate-y": "",
@@ -1413,7 +1435,7 @@ const resolveTranslate = ({ utility }) => {
 	const properties = resolveSidedProperty({
 		utility,
 		sideMap: TRANSLATE_PROPERTY_MAP,
-		resolveValue: (v) => resolveNumber(v),
+		resolveValue: (v) => resolveNumber(v, { tokens: config.extra.spacing }),
 		allowNegative: true,
 		formatProperty: (prop, value) => prop === "--tw-translate-x" ? `translateX(${value})` : `translateY(${value})`
 	});
@@ -1709,7 +1731,7 @@ const resolveLineHeightValue = (utility, config) => {
 	if (!match) return null;
 	const [, value] = match;
 	if (Object.hasOwn(config.leading, value)) return `var(--leading-${value})`;
-	return resolveNumber(value);
+	return resolveNumber(value, { tokens: config.extra.spacing });
 };
 const resolveLineHeight = ({ utility, config }) => {
 	const value = resolveLineHeightValue(utility, config);
@@ -2336,6 +2358,7 @@ const defaults = {
 	},
 	extra: {
 		apply: {},
+		spacing: {},
 		keyframes: {
 			spin: [{
 				selector: "to",
@@ -2533,6 +2556,7 @@ const resolveConfig = (css) => {
 		...merged.extra.keyframes,
 		...keyframes
 	};
+	merged.extra.spacing = Object.fromEntries(vars.filter(({ name }) => name.startsWith("--spacing-")).map(({ name, value }) => [name.slice(10), value]));
 	return merged;
 };
 // src/theme/apply.ts
@@ -2646,8 +2670,13 @@ const generateVariables = (config) => {
 		if (typeof values === "string") return [`--${key}: ${values};`];
 		return Object.entries(values).flatMap(([name, token]) => serializeToken(`${key}-${name}`, token));
 	});
+	const spacing = Object.entries(config.extra.spacing).map(([name, value]) => `--spacing-${name}: ${value};`);
 	const defaults = Object.entries(defaultVariables).map(([name, value]) => `--default-${name}: ${value};`);
-	return [...variables, ...defaults];
+	return [
+		...variables,
+		...spacing,
+		...defaults
+	];
 };
 // src/theme/root.ts
 const generateRoot = (config) => {
